@@ -26,7 +26,7 @@ def emdat_dir() -> Path:
     return Path(os.environ.get("EMDAT_DIR", DEFAULT_DIR))
 
 
-def find_latest_file(directory: Path) -> Path | None:
+def find_latest_excel_EMDAT_file(directory: Path) -> Path | None:
     """Newest .xlsx; `~$…` files are Excel lock files left while the export is open."""
     if not directory.is_dir():
         return None
@@ -34,7 +34,8 @@ def find_latest_file(directory: Path) -> Path | None:
     return max(files, key=lambda path: path.stat().st_mtime, default=None)
 
 
-def read_workbook(path: Path) -> tuple[list[dict], str]:
+def read_EMDAT_excel_workbook(path: Path) -> tuple[list[dict], str]:
+    """Read the Excel EM DAT file, extract the data and return it"""
     workbook = openpyxl.load_workbook(path, read_only=True, data_only=True)
     try:
         if DATA_SHEET not in workbook.sheetnames:
@@ -72,18 +73,20 @@ def check_not_shrunk(new_count: int, previous_count: int | None) -> None:
 
 
 def ingest_emdat(store: RawStore, directory: Path, batch_id: str, run_id: str, now: datetime) -> dict | None:
-    path = find_latest_file(directory)
+    path = find_latest_excel_EMDAT_file(directory)
     if path is None:
         log.info("No EM-DAT export in %s: download it by hand and drop the .xlsx there", directory)
         return None
 
+    # if the Excel file content is == to the content alredy in the store, then we do nothing
     digest = sha256_hex(path.read_bytes())
     previous = store.latest_complete(COLLECTION)
     if previous and previous["sha256"] == digest:
         log.info("EM-DAT export %s already ingested in batch %s", path.name, previous["batch_id"])
         return None
 
-    records, version = read_workbook(path)
+    # else (Excel file content != to the content already in the store), we update the store
+    records, version = read_EMDAT_excel_workbook(path)
     log.info("EM-DAT export %s: version %s, %d rows", path.name, version, len(records))
     check_not_shrunk(len(records), previous["n_docs"] if previous else None)
     meta = {"url": path.resolve().as_uri(), "dataset_version": version, "sha256": digest}
