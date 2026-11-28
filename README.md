@@ -88,13 +88,13 @@ The first time you open pgAdmin, register the warehouse:
 docker compose down
 ```
 
-The data is kept for the next start.
+The data is kept for the next start, including MongoDB's `raw` database in the named `mongo-data` volume.
 
 ```bash
 docker compose down -v
 ```
 
-This deletes all the data (raw, warehouse and Airflow history), to start again from scratch.
+This deletes all the data (including the `mongo-data` volume, warehouse and Airflow history), to start again from scratch.
 
 # Pipeline details
 
