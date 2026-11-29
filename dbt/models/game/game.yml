@@ -1,0 +1,13 @@
+version: 2
+
+models:
+  - name: asteroid_scenario
+    description: One asteroid still on Sentry's list striking one impact city, as the game draws it.
+    columns:
+      - name: des
+        data_tests: [not_null]
+  - name: historical_disaster
+    description: Sudden EM-DAT disasters with a known death toll, the game's opponents for an asteroid.
+    columns:
+      - name: dis_no
+        data_tests: [unique, not_null]

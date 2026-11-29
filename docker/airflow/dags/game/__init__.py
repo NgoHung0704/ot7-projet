@@ -1,1 +1,1 @@
-"""Read-only views the Impact Duel app queries instead of the pipeline's own tables."""
+"""The game app's read-only role; its views are dbt models (dbt/models/game)."""
