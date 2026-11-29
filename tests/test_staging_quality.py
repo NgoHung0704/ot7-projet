@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from staging.quality import StagingQualityError, check_reject_rate, reject
+from staging.quarantine import StagingQualityError, check_reject_rate, reject
 
 
 def test_reject_rate():

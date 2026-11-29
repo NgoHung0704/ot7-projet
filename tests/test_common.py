@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from ingestion.common import batch_id_for, new_load_id
+from ingestion.utils import batch_id_for, new_load_id
 
 
 def test_batch_id_is_year_month():

@@ -9,7 +9,7 @@ from ingestion.store import RawStore
 from staging.asteroids import ASTEROID_COLUMNS, REMOVED_COLUMNS, build_asteroids, build_removed
 from staging.cities import CITY_COLUMNS, build_cities
 from staging.disasters import DISASTER_COLUMNS, build_disasters
-from docker.airflow.dags.staging.quarantine import check_reject_rate
+from staging.quarantine import check_reject_rate
 from staging.warehouse import (
     ensure_schema,
     last_inputs,

@@ -8,7 +8,7 @@ import responses
 from responses import matchers
 from responses.registries import OrderedRegistry
 
-from ingestion.common import make_session
+from ingestion.utils import make_session
 from ingestion.sentry import SENTRY_URL, SentryFormatError, ingest_sentry
 from ingestion.store import CATALOG, RawStore
 

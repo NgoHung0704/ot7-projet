@@ -6,7 +6,7 @@ import mongomock
 import pytest
 
 from ingestion.store import RawStore
-from staging.quality import StagingQualityError
+from staging.quarantine import StagingQualityError
 from staging.runner import disaster_tables, stage
 
 NOW = datetime(2026, 11, 1, 0, 3, tzinfo=UTC)

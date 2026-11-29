@@ -4,7 +4,7 @@ from datetime import datetime
 
 import pytest
 
-from staging.quality import reject
+from staging.quarantine import reject
 from staging.warehouse import (
     ensure_schema,
     last_inputs,
