@@ -1,0 +1,14 @@
+snapshots:
+  - name: asteroid_versions
+    description: >
+      SCD Type 2 history of the asteroids: Sentry refines an asteroid's size and speed as observations arrive,
+      and the simulated tolls depend on them. A change of any checked column closes the current version and
+      opens a new one; an asteroid that leaves Sentry's list gets its current version closed.
+    relation: ref('asteroid_attributes')
+    config:
+      schema: gold
+      unique_key: des
+      strategy: check
+      check_cols: [diameter_m, mass_kg, entry_speed_kms, magnitude, max_wind_kmh, shaking_class, wind_class]
+      hard_deletes: invalidate
+      tags: [gold]
