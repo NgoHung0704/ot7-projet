@@ -230,6 +230,46 @@ The gold layer is the star schema of the report, built by dbt ([`dbt/models/gold
 - Keys are BIGINT surrogate keys computed from the natural keys (macro `surrogate_key`), so rebuilding a dimension never breaks the facts that point to it.
 - Tests and documentation are in [`gold.yml`](dbt/models/gold/gold.yml): unique and not-null keys, facts → dimensions relationships, accepted values. Two checks of the report on the rounds are singular tests in [`dbt/tests/`](dbt/tests), as warnings: every round reaches `fact_round` (referential), and its answers agree with `fact_event_toll` (consistency). They warn when Sentry revises or removes an asteroid after the rounds were generated; generating the rounds again clears them.
 - Indexes on the fact keys support the analytical queries.
+
+## Risk-weighted comparisons (Q3, Q4)
+
+Two dbt views in schema `gold` are built automatically by `transform_gold` with the other Gold models:
+
+| View | Result |
+|---|---|
+| `v_q3_top_asteroids` | Ten current simulated asteroids ranked by `impact_probability * AVG(deaths)` across their available city scenarios |
+| `v_q4_top_cities` | Up to ten cities per current asteroid, ranked by `impact_probability * deaths`; filter by `event_id` |
+
+```sql
+SELECT event_id, event_name, avg_deaths, impact_probability, risk_weighted_deaths
+FROM gold.v_q3_top_asteroids
+ORDER BY risk_weighted_deaths DESC NULLS LAST, event_id, event_key;
+
+SELECT city, country, deaths, impact_probability, risk_weighted_deaths
+FROM gold.v_q4_top_cities
+WHERE event_id = '101955'
+ORDER BY city_rank;
+```
+
+Historical events and old asteroid versions are excluded. Unknown probabilities remain NULL and sort last; a known zero remains zero. Equal scores use stable event/location keys. Cities with the same name remain separate scenarios. Q3 averages alternative impact cities rather than summing them; Q4 limits each asteroid separately, so filtering never loses its cities to a global top ten.
+
+These are comparative scores using Sentry's probability of hitting Earth, not probabilities of hitting the selected city or a forecast of city fatalities. The simulation's conditional deaths remain unchanged.
+
+After deploying the models, trigger `transform_gold` once to create the views on an already loaded warehouse; later Gold refreshes rebuild them automatically. No new DAG or runtime dependency is needed.
+
+The integration test runs the actual dbt models on a **disposable** PostgreSQL and independently computes Q3 in pandas. Use dbt's own virtualenv, matching the Airflow image:
+
+```powershell
+.venv/Scripts/python -m venv .venv/dbt
+.venv/dbt/Scripts/pip install dbt-core==1.11.17 dbt-postgres==1.11.0
+docker compose -f tests/docker-compose.yml -p ot7-risk-tests up -d --wait
+$env:WAREHOUSE_TEST_DSN = 'postgresql://test:test@127.0.0.1:55433/warehouse_test?connect_timeout=5'
+$env:DBT_TEST_EXECUTABLE = (Resolve-Path .venv/dbt/Scripts/dbt.exe).Path
+.venv/Scripts/python -m pytest tests/test_risk_views.py
+docker compose -f tests/docker-compose.yml -p ot7-risk-tests down
+```
+
+On Linux/macOS use `.venv/bin/python` and `.venv/dbt/bin/dbt`. Inside the Airflow image, dbt is `/home/airflow/dbt-venv/bin/dbt`. The tests skip when no test database or dbt executable is supplied. **Never use the real warehouse DSN:** these tests replace its `gold` schema.
 - The `database` service no longer runs `sql/schema.sql` (the pseudocode of the report) at its first start: dbt creates the star schema. Databases created before hold its empty tables in schema `public`; nothing uses them, and they can be dropped.
 
 ## Postgres & mongo

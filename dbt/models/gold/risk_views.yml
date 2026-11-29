@@ -1,0 +1,41 @@
+version: 2
+
+models:
+  - name: v_q3_top_asteroids
+    description: >
+      Q3: ten current simulated asteroids ranked by Earth-impact probability times mean deaths across
+      their available city scenarios. A comparative risk score, not an expected toll at a specific city.
+      Unknown probability remains NULL and sorts last. Ties use event_id then event_key.
+    columns:
+      - name: event_key
+        data_tests: [unique, not_null]
+      - name: event_id
+        description: Sentry designation; only the current version is included.
+        data_tests: [not_null]
+      - name: avg_deaths
+        description: Mean conditional toll, never the sum of mutually exclusive city scenarios.
+      - name: risk_weighted_deaths
+        description: impact_probability times avg_deaths; NULL when either input is unknown.
+
+  - name: v_q4_top_cities
+    description: >
+      Q4: up to ten cities for each current simulated asteroid. Filter by event_id and order by city_rank.
+      The Earth-impact probability is shared by all cities of that asteroid, not a city-impact probability.
+    columns:
+      - name: event_key
+        data_tests: [not_null]
+      - name: event_id
+        data_tests: [not_null]
+      - name: location_key
+        description: Distinguishes cities with identical names; breaks equal-score ties.
+        data_tests: [not_null]
+      - name: city_rank
+        description: One-based rank within the asteroid; unknown scores sort last.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+                quote: false
+      - name: risk_weighted_deaths
+        description: impact_probability times conditional deaths; NULL probability is not converted to zero.
