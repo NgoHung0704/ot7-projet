@@ -7,6 +7,7 @@ log10 of the asteroid's toll over the disaster's: people overestimate rare and s
 (Lichtenstein et al., 1978; Slovic, 1987), less so with experience.
 """
 
+import hashlib
 import math
 import random
 import uuid
@@ -44,6 +45,11 @@ def read_candidates(conn) -> Candidates:
         cur.execute("SELECT DISTINCT country FROM game.asteroid_scenario WHERE country IS NOT NULL ORDER BY country")
         countries = [row[0] for row in cur.fetchall()]
     return Candidates(scenarios, disasters, countries)
+
+
+def sample_fingerprint(candidates: Candidates, seed: int) -> str:
+    """Same events and same seed give the same rounds: no need to generate them again."""
+    return hashlib.sha256(repr((seed, candidates)).encode()).hexdigest()
 
 
 def pick_probability(level: str, gap: float) -> float:

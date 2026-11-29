@@ -1,8 +1,10 @@
 """Write the synthetic sample of game rounds into MongoDB (raw.game_rounds), as the game would, until the game
 records its own: the report's player questions (Q1, Q2, Q7, Q8) need rounds.
 
-Triggered by hand, after game_views. The same seed always gives the same rounds, and a new run replaces the
-previous sample.
+Runs after each gold refresh, since it draws from the game views. The same seed always gives the same rounds, and
+a new run replaces the previous sample. When the events and the seed are those of the current sample, the run ends
+as skipped: otherwise the new rounds would refresh the gold layer, which would run this DAG again, endlessly.
+Trigger it by hand with another `seed` for another sample.
 """
 
 from contextlib import contextmanager
@@ -11,8 +13,9 @@ from datetime import datetime, timedelta, timezone
 from airflow.providers.mongo.hooks.mongo import MongoHook
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.sdk import Asset, Param, dag, get_current_context, task
+from airflow.sdk.exceptions import AirflowSkipException
 
-from game.rounds import generate_rounds, read_candidates
+from game.rounds import generate_rounds, read_candidates, sample_fingerprint
 from ingestion.store import RawStore
 
 COLLECTION = "game_rounds"
@@ -32,7 +35,7 @@ def raw_store():
 
 @dag(
     dag_id="generate_rounds",
-    schedule=None,
+    schedule=Asset("gold"),
     start_date=datetime(2026, 11, 1, tzinfo=timezone.utc),
     catchup=False,
     max_active_runs=1,
@@ -51,10 +54,15 @@ def generate_rounds_dag():
             candidates = read_candidates(conn)
         finally:
             conn.close()
-        documents = generate_rounds(candidates, seed, ROUNDS, PLAYERS)
+        fingerprint = sample_fingerprint(candidates, seed)
         with raw_store() as store:
+            current = store.latest_complete(COLLECTION)
+            if current and current.get("sha256") == fingerprint:
+                raise AirflowSkipException(f"Rounds already generated from these events with seed {seed}")
+            documents = generate_rounds(candidates, seed, ROUNDS, PLAYERS)
             # A fixed batch id: each run replaces the previous sample instead of adding to it.
-            store.write_batch(COLLECTION, SYNTHETIC_BATCH, documents, {"dataset_version": f"synthetic, seed {seed}"},
+            store.write_batch(COLLECTION, SYNTHETIC_BATCH, documents,
+                              {"dataset_version": f"synthetic, seed {seed}", "sha256": fingerprint},
                               context["run_id"], datetime.now(timezone.utc))
         return len(documents)
 
