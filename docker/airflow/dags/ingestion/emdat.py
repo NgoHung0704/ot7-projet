@@ -7,7 +7,7 @@ from pathlib import Path
 
 import openpyxl
 
-from docker.airflow.dags.ingestion.utils import clean_record, sha256_hex
+from ingestion.utils import clean_record, sha256_hex
 from ingestion.store import RawStore
 
 COLLECTION = "emdat_events"

@@ -5,8 +5,8 @@ import re
 import unicodedata
 from collections import defaultdict
 
-from docker.airflow.dags.staging.utils import to_float, to_int
-from docker.airflow.dags.staging.quarantine import reject
+from staging.utils import to_float, to_int
+from staging.quarantine import reject
 
 SOURCE = "cities"
 CONTINENTS = ("EU", "AS", "NA", "SA", "AF", "OC")

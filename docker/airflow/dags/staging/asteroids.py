@@ -2,8 +2,8 @@
 
 from datetime import date, datetime
 
-from docker.airflow.dags.staging.utils import to_float, to_int
-from docker.airflow.dags.staging.quarantine import reject
+from staging.utils import to_float, to_int
+from staging.quarantine import reject
 
 SOURCE = "sentry"
 ASTEROID_COLUMNS = [

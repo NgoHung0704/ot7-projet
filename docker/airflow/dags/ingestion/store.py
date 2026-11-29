@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 from pymongo.database import Database
 
-from docker.airflow.dags.ingestion.utils import new_load_id
+from ingestion.utils import new_load_id
 
 CATALOG = "ingest_catalog"
 

@@ -7,7 +7,7 @@ from datetime import datetime
 
 import requests
 
-from docker.airflow.dags.ingestion.utils import sha256_hex
+from ingestion.utils import sha256_hex
 from ingestion.store import RawStore
 
 SENTRY_URL = "https://ssd-api.jpl.nasa.gov/sentry.api"
