@@ -1,5 +1,7 @@
 # Issue #13: risk-weighted views
 
+Historical plan for PR #41. Superseded by [the revised business brief](2026-11-29-revised-brief.md); the former Q3/Q4 are not the current business questions.
+
 Goal: publish Q3/Q4 as dbt views in gold, after checking every origin remote branch and open PR for overlapping work.
 
 Branch search found only the old star-schema branch's ad-hoc Q3/Q4 queries. No named views, open PR or issue comment claims this work. Base: origin/main, with gold dbt models already merged.

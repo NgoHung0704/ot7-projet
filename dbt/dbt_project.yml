@@ -19,6 +19,9 @@ on-run-start:
   # normalize_region strips accents before comparing GeoNames and GEM region names.
   - "CREATE EXTENSION IF NOT EXISTS unaccent"
 
+on-run-end:
+  - "{{ retire_legacy_risk_views(results) }}"
+
 models:
   ot7:
     silver:

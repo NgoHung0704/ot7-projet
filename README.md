@@ -231,45 +231,54 @@ The gold layer is the star schema of the report, built by dbt ([`dbt/models/gold
 - Tests and documentation are in [`gold.yml`](dbt/models/gold/gold.yml): unique and not-null keys, facts → dimensions relationships, accepted values. Two checks of the report on the rounds are singular tests in [`dbt/tests/`](dbt/tests), as warnings: every round reaches `fact_round` (referential), and its answers agree with `fact_event_toll` (consistency). They warn when Sentry revises or removes an asteroid after the rounds were generated; generating the rounds again clears them.
 - Indexes on the fact keys support the analytical queries.
 
-## Risk-weighted comparisons (Q3, Q4)
+## Business analytics (revised brief)
 
-Two dbt views in schema `gold` are built automatically by `transform_gold` with the other Gold models:
+The current brief replaces the old risk-ranking questions. Five views in `gold` inherit `tag:gold` and are built by the existing `transform_gold` DAG:
 
-| View | Result |
+| View | Business question and definition |
 |---|---|
-| `v_q3_top_asteroids` | Ten current simulated asteroids ranked by `impact_probability * AVG(deaths)` across their available city scenarios |
-| `v_q4_top_cities` | Up to ten cities per current asteroid, ranked by `impact_probability * deaths`; filter by `event_id` |
+| `player_accuracy` | Accuracy on deaths, damage, and all answered questions combined. NULL damage means not asked and is excluded. |
+| `damage_estimation_errors` | Wrong damage answers where the absolute difference between the two tolls is **strictly greater** than USD 10,000,000. Divided by the total number of wrong damage answers. |
+| `asteroid_overestimation` | Asteroid chosen with an incorrect death answer, divided by all answered death questions. The game excludes ties. |
+| `event_consequences` | Average observed/estimated deaths and material damage per current event across available locations; never sum alternative asteroid/city scenarios. |
+| `perfect_players` | Accounts with every death answer and every asked damage answer correct, with at least one answer on both topics. All SCD versions of a player are grouped. |
 
 ```sql
-SELECT event_id, event_name, avg_deaths, impact_probability, risk_weighted_deaths
-FROM gold.v_q3_top_asteroids
-ORDER BY risk_weighted_deaths DESC NULLS LAST, event_id, event_key;
-
-SELECT city, country, deaths, impact_probability, risk_weighted_deaths
-FROM gold.v_q4_top_cities
-WHERE event_id = '101955'
-ORDER BY city_rank;
+SELECT * FROM gold.player_accuracy;
+SELECT * FROM gold.damage_estimation_errors;
+SELECT * FROM gold.asteroid_overestimation;
+SELECT * FROM gold.event_consequences ORDER BY event_id;
+SELECT count(*) AS perfect_player_count FROM gold.perfect_players;
 ```
 
-Historical events and old asteroid versions are excluded. Unknown probabilities remain NULL and sort last; a known zero remains zero. Equal scores use stable event/location keys. Cities with the same name remain separate scenarios. Q3 averages alternative impact cities rather than summing them; Q4 limits each asteroid separately, so filtering never loses its cities to a global top ten.
+Rates are fractions from 0 to 1. An empty denominator returns NULL, not zero. Historical missing damage remains NULL; average consequences ignore missing figures and remain NULL if none is known. The damage-error denominator is all wrong damage answers, as confirmed for the revised brief. `unverifiable_wrong_answers` counts wrong answers with missing toll gaps; the share remains NULL when this count is nonzero, rather than treating unknown gaps as small errors.
 
-These are comparative scores using Sentry's probability of hitting Earth, not probabilities of hitting the selected city or a forecast of city fatalities. The simulation's conditional deaths remain unchanged.
+Correctness uses the recorded answers as played. Damage-gap analysis joins the round's asteroid version **and city**, and its historical disaster, to warehouse tolls. The schema has no as-played numeric damage snapshot: corrections to source tolls may change the retrospective damage-gap metric. This is separate from the stored correctness flags.
 
-After deploying the models, trigger `transform_gold` once to create the views on an already loaded warehouse; later Gold refreshes rebuild them automatically. No new DAG or runtime dependency is needed.
+These views analyze all rows in `gold.fact_round`. In the current application those rows are the synthetic sample described above: the Streamlit game does not yet persist real sessions. Do not present these results as measured accuracy of real players until actual game results are stored there.
 
-The integration test runs the actual dbt models on a **disposable** PostgreSQL and independently computes Q3 in pandas. Use dbt's own virtualenv, matching the Airflow image:
+### Deploying the replacement
+
+Deploy this branch and trigger `transform_gold`. An idempotent `on-run-end` hook removes only `gold.v_q3_top_asteroids` and `gold.v_q4_top_cities`, after all five replacement models succeed and the selected build has no failures. A partial build does not run this cleanup. It does not use CASCADE; an unexpected dependent object causes an explicit error instead of being deleted. Normal dbt upstream table rebuilds may independently drop dependent views, as before.
+
+This changes views only, not simulation tolls, game logic or raw data. For rollback, revert this change and rebuild Gold to recreate the old models. Issue #13 describes the superseded questions and must not be used as the new analytics specification. The report's older Python/Pandas staging diagram also differs from the repository's current dbt Silver/Gold implementation; this analytics change does not rewrite that working pipeline.
+
+### Testing
+
+Tests exercise actual dbt/PostgreSQL on a disposable database: manual arithmetic, exact USD 10m boundary, NULL answers/tolls, SCD player grouping, empty data, repeat builds and retirement of existing old views.
 
 ```powershell
 .venv/Scripts/python -m venv .venv/dbt
 .venv/dbt/Scripts/pip install dbt-core==1.11.17 dbt-postgres==1.11.0
-docker compose -f tests/docker-compose.yml -p ot7-risk-tests up -d --wait
+docker compose -f tests/docker-compose.yml -p ot7-brief-tests up -d --wait
 $env:WAREHOUSE_TEST_DSN = 'postgresql://test:test@127.0.0.1:55433/warehouse_test?connect_timeout=5'
 $env:DBT_TEST_EXECUTABLE = (Resolve-Path .venv/dbt/Scripts/dbt.exe).Path
-.venv/Scripts/python -m pytest tests/test_risk_views.py
-docker compose -f tests/docker-compose.yml -p ot7-risk-tests down
+.venv/Scripts/python -m pytest tests/test_business_metrics.py
+docker compose -f tests/docker-compose.yml -p ot7-brief-tests down
 ```
 
-On Linux/macOS use `.venv/bin/python` and `.venv/dbt/bin/dbt`. Inside the Airflow image, dbt is `/home/airflow/dbt-venv/bin/dbt`. The tests skip when no test database or dbt executable is supplied. **Never use the real warehouse DSN:** these tests replace its `gold` schema.
+On Linux/macOS use `.venv/bin/python` and `.venv/dbt/bin/dbt`. Inside the Airflow image use `/home/airflow/dbt-venv/bin/dbt`. **Never point these tests at the real warehouse:** they replace its `gold` schema.
+
 - The `database` service no longer runs `sql/schema.sql` (the pseudocode of the report) at its first start: dbt creates the star schema. Databases created before hold its empty tables in schema `public`; nothing uses them, and they can be dropped.
 
 ## Postgres & mongo

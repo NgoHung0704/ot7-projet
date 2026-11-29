@@ -1,0 +1,22 @@
+version: 2
+
+models:
+  - name: player_accuracy
+    description: Answer-level accuracy on deaths and damage, separately and combined; unanswered damage excluded.
+  - name: asteroid_overestimation
+    description: Incorrect asteroid choices on deaths divided by all answered death questions, as played.
+  - name: damage_estimation_errors
+    description: >
+      Wrong damage answers with absolute toll difference strictly greater than 10 million USD.
+      Divided by all wrong damage answers, as confirmed in the revised brief discussion.
+      The share is NULL if a wrong answer has no verifiable toll gap.
+  - name: event_consequences
+    description: Average observed or simulated deaths and damage per current event across available locations.
+    columns:
+      - name: event_key
+        data_tests: [not_null, unique]
+  - name: perfect_players
+    description: Accounts with all death answers and all asked damage answers correct, with at least one of each.
+    columns:
+      - name: player_id
+        data_tests: [not_null, unique]
