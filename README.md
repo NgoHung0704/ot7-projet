@@ -116,6 +116,22 @@ flowchart LR
   GR --> M
 ```
 
+## Screenshots
+
+**Airflow DAGs.** Every DAG is active and its last run succeeded (29 November 2026, real data).
+
+![Airflow DAG list](docs/images/airflow_dags.png)
+
+**How the DAGs wake each other**, through Airflow Assets (Airflow's dependency graph, in two parts): `ingest_raw` publishes the raw assets, `export_bronze` the bronze ones, then `transform_silver`, `simulation`, `transform_gold` and `generate_rounds` follow.
+
+![Airflow dependencies, from ingest_raw to simulation](docs/images/airflow_dependencies_1.png)
+
+![Airflow dependencies, from simulation to generate_rounds](docs/images/airflow_dependencies_2.png)
+
+**dbt lineage graph** (`dbt docs generate`): the bronze and simulation sources (green) feed the silver models, the snapshot, the star schema and the game views; the two singular tests on the rounds come last.
+
+![dbt lineage graph](docs/images/dbt_lineage.png)
+
 ## Airflow
 
 **`ingest_raw`** runs once a month. It has one task per source, so a source that fails does not stop the others.
