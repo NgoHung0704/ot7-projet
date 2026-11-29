@@ -68,6 +68,7 @@ All services should be `running`, and `healthy` when they have a health check.
 4. `staging` starts by itself each time `ingest_raw` brings new data.
 5. `simulation` rebuilds conditional asteroid × city tolls and historical intensity classes after staging changes. Trigger it manually after updating the simulation code.
 6. `game_views` runs after `simulation` and publishes the read-only views the game reads.
+7. Once `game_views` has run, trigger **`generate_rounds`** with the ▶ button to write the synthetic game rounds into MongoDB. See [Game rounds](#game-rounds).
 
 ### 6. Play
 
@@ -119,6 +120,8 @@ flowchart LR
   R --> V[[game_views]]
   V --> GV[(PostgreSQL schema game)]
   GV --> APP[Impact Duel game, Streamlit]
+  GV --> GR[[generate_rounds, manual]]
+  GR --> M
   R -.-> N[star schema loader: to come]
 ```
 
@@ -182,6 +185,14 @@ The `app` service runs **Impact Duel** (Streamlit, `docker/app/`). It logs in as
 - The asteroid causes more deaths in half the rounds. 94% of Sentry scenarios kill no one, so without this rule "Disaster" would almost always be right. A harmless asteroid still appears in a quarter of the rounds.
 - Asteroid figures are rounded to two significant figures: they are estimates, not predictions.
 - The score lives in the browser session only. Rounds are not stored.
+
+## Game rounds
+
+The game stores no round, so the report's player questions (Q1, Q2, Q7, Q8) run on a synthetic sample, as the report's Datasets section says: 200,000 rounds played by 2,000 players from May to October 2026.
+
+- **`generate_rounds`** (triggered by hand, parameter `seed`, default 2026) draws each round like the game: same events (the `game` views), same fairness and balance rules. It writes them into MongoDB, collection `raw.game_rounds`, with the fields the game would write. The same seed always gives the same rounds, and a new run replaces the previous sample.
+- **Players.** Each has a country (one of the cities' countries) and a signup date. A player is a `beginner`, becomes `intermediate` after 30 rounds and `expert` after 120, counted at the start of each day.
+- **Answers.** For deaths and for damage separately, the player picks the asteroid with probability `logistic(1.5 · log10((asteroid + 1) / (disaster + 1)) + bias)`. The bias towards the asteroid is 2.0 for a beginner, 1.0 for an intermediate player and 0.3 for an expert: people overestimate rare, spectacular hazards (Lichtenstein et al., 1978; Slovic, 1987), less so with experience. On the real data, deaths accuracy rises from 68% for beginners to 84% for experts, and beginners pick the asteroid in 64% of the rounds where the disaster was worse.
 
 ## Star schema
 
