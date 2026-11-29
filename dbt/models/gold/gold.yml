@@ -107,7 +107,9 @@ models:
         description: EM-DAT Total Damage, Adjusted, or replacement cost of the buildings hit; empty when EM-DAT has no figure.
 
   - name: fact_round
-    description: One round played, with the player's two answers and whether they were right.
+    description: >
+      One round played, with the player's two answers and whether they were right. Deaths are always asked;
+      damage is asked only when EM-DAT has a damage figure.
     columns:
       - name: round_id
         description: Id of the round (degenerate dimension).
@@ -131,5 +133,15 @@ models:
               arguments:
                 to: ref('dim_event')
                 field: event_key
+      - name: chose_asteroid_deaths
+        data_type: boolean
+        description: True if the player said the asteroid causes more deaths.
+      - name: correct_deaths
+        data_type: boolean
+        description: True if the player's answer about deaths was correct.
       - name: chose_asteroid_damage
-        description: 1 if the player said the asteroid causes more material damage; empty when damage was not asked.
+        data_type: boolean
+        description: True if the player said the asteroid causes more material damage; null when damage was not asked.
+      - name: correct_damage
+        data_type: boolean
+        description: True if the player's answer about damage was correct; null when damage was not asked.

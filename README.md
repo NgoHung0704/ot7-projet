@@ -202,6 +202,7 @@ The game stores no round, so the report's player questions (Q1, Q2, Q7, Q8) run 
 - **`generate_rounds`** (after each gold refresh, parameter `seed`, default 2026) draws each round like the game: same events (the `game` views), same fairness and balance rules. It writes them into MongoDB, collection `raw.game_rounds`, with the fields the game would write. The same seed always gives the same rounds, and a new run replaces the previous sample. When the events and the seed are those of the current sample, the run ends as skipped: the new rounds refresh the gold layer, which runs `generate_rounds` again. For another sample, trigger it by hand with another `seed`.
 - **Players.** Each has a country (one of the cities' countries) and a signup date. A player is a `beginner`, becomes `intermediate` after 30 rounds and `expert` after 120, counted at the start of each day.
 - **Answers.** For deaths and for damage separately, the player picks the asteroid with probability `logistic(1.5 · log10((asteroid + 1) / (disaster + 1)) + bias)`. The bias towards the asteroid is 2.0 for a beginner, 1.0 for an intermediate player and 0.3 for an expert: people overestimate rare, spectacular hazards (Lichtenstein et al., 1978; Slovic, 1987), less so with experience. On the real data, deaths accuracy rises from 68% for beginners to 84% for experts, and beginners pick the asteroid in 64% of the rounds where the disaster was worse.
+- **Fields.** Each answer is a boolean: `chose_asteroid_deaths` and `correct_deaths` are always set; `chose_asteroid_damage` and `correct_damage` are null when damage was not asked.
 
 ## Bronze
 
@@ -221,7 +222,7 @@ The gold layer is the star schema of the report, built by dbt ([`dbt/models/gold
 | Table | One row per | History |
 |---|---|---|
 | `fact_event_toll` | event at one place: an EM-DAT record in its country, or an asteroid version striking a city. Deaths and damage | incremental: the tolls of the current events are upserted, those of older asteroid versions stay; a scenario the simulation dropped is deleted |
-| `fact_round` | round played: the player's two answers and whether they were right | rebuilt from the current sample of rounds |
+| `fact_round` | round played: the player's answers and whether they were right (boolean; damage answers are null when not asked) | rebuilt from the current sample of rounds |
 | `dim_event` | historical disaster, or asteroid version | Type 2 on an asteroid's diameter, mass, entry speed and intensity, from the dbt snapshot `asteroid_versions`; a removed asteroid's version is closed. Type 1 on the rest |
 | `dim_location` | impact city, or whole country of a historical disaster | Type 1 |
 | `dim_date` | date a fact refers to, with `decade` | static |

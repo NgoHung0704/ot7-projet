@@ -9,6 +9,6 @@ from {{ ref('fact_round') }} as round
 join {{ ref('fact_event_toll') }} as asteroid
   on asteroid.event_key = round.asteroid_event_key and asteroid.location_key = round.location_key
 join {{ ref('fact_event_toll') }} as disaster on disaster.event_key = round.disaster_event_key
-where round.correct_deaths <> (round.chose_asteroid_deaths = (asteroid.deaths > disaster.deaths)::int)::int
+where round.correct_deaths <> (round.chose_asteroid_deaths = (asteroid.deaths > disaster.deaths))
    or (round.correct_damage is null) <> (disaster.damage_usd is null)
-   or round.correct_damage <> (round.chose_asteroid_damage = (asteroid.damage_usd > disaster.damage_usd)::int)::int
+   or round.correct_damage <> (round.chose_asteroid_damage = (asteroid.damage_usd > disaster.damage_usd))

@@ -12,10 +12,10 @@ select
     asteroid.event_key as asteroid_event_key,
     disaster.event_key as disaster_event_key,
     location.location_key,
-    round.chose_asteroid_deaths::int::smallint as chose_asteroid_deaths,
-    round.correct_deaths::int::smallint as correct_deaths,
-    round.chose_asteroid_damage::int::smallint as chose_asteroid_damage,  -- null when damage was not asked
-    round.correct_damage::int::smallint as correct_damage,
+    round.chose_asteroid_deaths,
+    round.correct_deaths,
+    round.chose_asteroid_damage,  -- null when damage was not asked
+    round.correct_damage,
     round.response_time_s
 from {{ ref('stg_round') }} as round
 join {{ ref('dim_player') }} as player
