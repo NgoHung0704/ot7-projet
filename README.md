@@ -38,37 +38,25 @@ EM-DAT requires a free account, so its file cannot be downloaded by the pipeline
 
 Never commit this file: the EM-DAT licence forbids redistributing it, and this repository is public. `data/` is git-ignored. Without the file, the pipeline still runs and only skips EM-DAT.
 
-### 4. Start the stack
+### 4. Start everything
 
 ```bash
-docker compose up airflow-init
+docker compose up -d --build
 ```
 
-The first time, this builds the Airflow image and takes a few minutes. Wait until `airflow-init` exits with code 0. This step is needed only the first time.
+That is all: the pipeline runs by itself, from the downloads to the game. The first time, building the images takes a few minutes. Check that everything is up with `docker compose ps`: all services should be `running`, and `healthy` when they have a health check.
 
-```bash
-docker compose up -d
-```
+### 5. Follow the pipeline
 
-After a change to `docker/airflow/Dockerfile` or `docker/airflow/requirements.txt`, add `--build` to rebuild the image. Check that everything is up:
+Open Airflow on [localhost:8080](http://localhost:8080) to watch it. The user and password are `_AIRFLOW_WWW_USER_USERNAME` and `_AIRFLOW_WWW_USER_PASSWORD` in `docker/airflow/.env`. Every DAG is active from the start, and each one wakes the next:
 
-```bash
-docker compose ps
-```
+1. `ingest_raw` downloads the sources into MongoDB, at the first start and then once a month. The first run takes about 30 minutes: NASA's API gives the details of the ~2,200 asteroids one at a time. The next runs take less than a minute.
+2. `export_bronze` copies each new batch into the bronze layer, then `transform_silver` rebuilds the silver layer with dbt.
+3. `simulation` computes the asteroid × city tolls and the historical intensity classes.
+4. `transform_gold` refreshes the star schema and the game views with dbt, and tests them.
+5. `generate_rounds` writes the synthetic game rounds, which go through bronze, silver and gold again to fill `fact_round` and `dim_player`. It skips itself once the rounds match the events. See [Game rounds](#game-rounds).
 
-All services should be `running`, and `healthy` when they have a health check.
-
-### 5. Run the pipeline
-
-1. Open Airflow on [localhost:8080](http://localhost:8080). The user and password are `_AIRFLOW_WWW_USER_USERNAME` and `_AIRFLOW_WWW_USER_PASSWORD` in `docker/airflow/.env`.
-2. New DAGs start paused: switch on **`ingest_raw`**, **`export_bronze`**, **`transform_silver`**, **`simulation`** and **`transform_gold`**.
-3. Trigger `ingest_raw` with the ▶ button.
-   - The first run on an empty database takes about 30 minutes: it downloads the details of ~2,200 asteroids one at a time, as NASA's API requires.
-   - The next runs take less than a minute. `ingest_raw` then runs by itself once a month.
-4. `export_bronze` starts by itself each time `ingest_raw` brings new data, then `transform_silver` rebuilds the silver layer with dbt.
-5. `simulation` rebuilds conditional asteroid × city tolls and historical intensity classes after the silver layer changes. Trigger it manually after updating the simulation code.
-6. `transform_gold` runs after `simulation`: dbt refreshes the star schema and the views the game reads, then tests them.
-7. Once `transform_gold` has run, trigger **`generate_rounds`** with the ▶ button to write the synthetic game rounds into MongoDB. See [Game rounds](#game-rounds).
+After changing the simulation code, trigger `simulation` by hand with the ▶ button.
 
 ### 6. Play
 
@@ -124,7 +112,7 @@ flowchart LR
   G2 --> GOLD[(PostgreSQL schema gold: star schema)]
   G2 --> GV[(PostgreSQL schema game: views)]
   GV --> APP[Impact Duel game, Streamlit]
-  GV --> GR[[generate_rounds, manual]]
+  GV --> GR[[generate_rounds]]
   GR --> M
 ```
 
@@ -195,7 +183,7 @@ The `app` service runs **Impact Duel** (Streamlit, `docker/app/`). It logs in as
 
 The game stores no round, so the report's player questions (Q1, Q2, Q7, Q8) run on a synthetic sample, as the report's Datasets section says: 200,000 rounds played by 2,000 players from May to October 2026.
 
-- **`generate_rounds`** (triggered by hand, parameter `seed`, default 2026) draws each round like the game: same events (the `game` views), same fairness and balance rules. It writes them into MongoDB, collection `raw.game_rounds`, with the fields the game would write. The same seed always gives the same rounds, and a new run replaces the previous sample.
+- **`generate_rounds`** (after each gold refresh, parameter `seed`, default 2026) draws each round like the game: same events (the `game` views), same fairness and balance rules. It writes them into MongoDB, collection `raw.game_rounds`, with the fields the game would write. The same seed always gives the same rounds, and a new run replaces the previous sample. When the events and the seed are those of the current sample, the run ends as skipped: the new rounds refresh the gold layer, which runs `generate_rounds` again. For another sample, trigger it by hand with another `seed`.
 - **Players.** Each has a country (one of the cities' countries) and a signup date. A player is a `beginner`, becomes `intermediate` after 30 rounds and `expert` after 120, counted at the start of each day.
 - **Answers.** For deaths and for damage separately, the player picks the asteroid with probability `logistic(1.5 · log10((asteroid + 1) / (disaster + 1)) + bias)`. The bias towards the asteroid is 2.0 for a beginner, 1.0 for an intermediate player and 0.3 for an expert: people overestimate rare, spectacular hazards (Lichtenstein et al., 1978; Slovic, 1987), less so with experience. On the real data, deaths accuracy rises from 68% for beginners to 84% for experts, and beginners pick the asteroid in 64% of the rounds where the disaster was worse.
 
