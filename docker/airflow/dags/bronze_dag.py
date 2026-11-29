@@ -12,7 +12,7 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.sdk import Asset, dag, task
 from airflow.sdk.exceptions import AirflowSkipException
 
-from bronze.export import export_collection
+from bronze.export import create_tables, export_collection
 from ingestion.store import RawStore
 
 # Raw asset published by ingestion -> the MongoDB collections it writes.
@@ -45,6 +45,16 @@ def raw_store():
     doc_md=__doc__,
 )
 def export_bronze():
+    @task
+    def create_bronze_tables() -> None:
+        """Before any export: a bronze asset must never wake dbt while another table is still missing."""
+        conn = PostgresHook(postgres_conn_id="postgres_warehouse").get_conn()
+        try:
+            create_tables(conn, [collection for collections in SOURCES.values() for collection in collections])
+        finally:
+            conn.close()
+
+    tables = create_bronze_tables()
     for source, collections in SOURCES.items():
 
         @task(task_id=source, outlets=[Asset(f"bronze_{source}")])
@@ -59,7 +69,7 @@ def export_bronze():
                 raise AirflowSkipException(f"No new batch for {', '.join(collections)}")
             return exported
 
-        export()
+        tables >> export()
 
 
 export_bronze()
