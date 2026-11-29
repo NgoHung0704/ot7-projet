@@ -1,4 +1,4 @@
-"""Build conditional impact estimates and historical intensity classes after staging publishes data."""
+"""Build conditional impact estimates and historical intensity classes after dbt refreshes the silver layer."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -10,7 +10,7 @@ from simulation.runner import rebuild
 
 @dag(
     dag_id="simulation",
-    schedule=Asset("stg_asteroid") | Asset("stg_city") | Asset("stg_disaster"),
+    schedule=Asset("silver"),
     start_date=datetime(2026, 11, 1, tzinfo=timezone.utc),
     catchup=False,
     max_active_runs=1,

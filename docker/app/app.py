@@ -13,7 +13,8 @@ import game_data
 from duel import ASTEROID, DISASTER, ROUNDS_PER_GAME, dollars, estimate, find_duel, people, plan_round, score, worse
 
 DRAW_ATTEMPTS = 5
-PIPELINE_HINT = "Run the Airflow DAGs `ingest_raw`, `staging`, `simulation` and `game_views` first."
+PIPELINE_HINT = ("Run the Airflow DAGs `ingest_raw`, `export_bronze`, `transform_silver`, `simulation` and "
+                 "`game_views` first.")
 
 st.set_page_config(page_title="Impact Duel", page_icon="☄️")
 

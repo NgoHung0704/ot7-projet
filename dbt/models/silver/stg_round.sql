@@ -1,0 +1,17 @@
+-- One row per game round, as the game (or generate_rounds) wrote it into raw.game_rounds.
+select
+    (doc ->> 'round_id')::bigint as round_id,
+    doc ->> 'player_id' as player_id,
+    doc ->> 'player_country' as player_country,
+    doc ->> 'player_level' as player_level,
+    (doc ->> 'player_signup_date')::date as player_signup_date,
+    (doc ->> 'played_at')::timestamp as played_at,  -- UTC
+    doc ->> 'asteroid_des' as asteroid_des,
+    (doc ->> 'geonameid')::bigint as geonameid,
+    doc ->> 'dis_no' as dis_no,
+    (doc ->> 'chose_asteroid_deaths')::boolean as chose_asteroid_deaths,
+    (doc ->> 'correct_deaths')::boolean as correct_deaths,
+    (doc ->> 'chose_asteroid_damage')::boolean as chose_asteroid_damage,  -- null when damage was not asked
+    (doc ->> 'correct_damage')::boolean as correct_damage,
+    (doc ->> 'response_time_s')::double precision as response_time_s
+from ({{ current_batch('game_rounds') }}) as batch

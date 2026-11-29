@@ -40,21 +40,6 @@ def test_dag_shape(dagbag):
     }
 
 
-def test_staging_dag_shape(dagbag):
-    dag = dagbag.dags["staging"]
-    assert {task.task_id for task in dag.tasks} == {"asteroids", "disasters", "cities"}
-    assert all(not task.upstream_task_ids for task in dag.tasks)
-    assert dag.catchup is False
-    assert dag.max_active_runs == 1
-    assert type(dag.timetable).__name__ == "AssetTriggeredTimetable"
-    assert {task.task_id: [asset.name for asset in task.outlets] for task in dag.tasks} == {
-        "asteroids": ["stg_asteroid"],
-        "disasters": ["stg_disaster"],
-        "cities": ["stg_city"],
-    }
-    assert dag.params["cities_per_continent"] == 15
-
-
 def test_simulation_dag_shape(dagbag):
     dag = dagbag.dags["simulation"]
     assert {task.task_id for task in dag.tasks} == {"simulate_impacts"}
@@ -64,7 +49,5 @@ def test_simulation_dag_shape(dagbag):
     assert [asset.name for asset in dag.tasks[0].outlets] == ["simulation_results"]
 
 
-def test_simulation_accepts_each_source_without_another_publication(dagbag):
-    condition = dagbag.dags["simulation"].timetable.asset_condition
-    assert type(condition).__name__ in {"AssetAny", "SerializedAssetAny"}
-    assert {asset.name for asset in condition.objects} == {"stg_asteroid", "stg_city", "stg_disaster"}
+def test_simulation_runs_after_silver(dagbag):
+    assert dagbag.dags["simulation"].timetable.asset_condition.name == "silver"

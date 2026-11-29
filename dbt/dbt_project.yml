@@ -1,0 +1,25 @@
+# The silver and gold layers of the warehouse, built from the bronze tables that export_bronze loads.
+# Run by Airflow (dags/dbt_runner.py); the connection comes from Airflow's postgres_warehouse.
+name: ot7
+version: "1.0.0"
+profile: ot7
+config-version: 2
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+
+vars:
+  # Impact cities of the game: the most populous cities of each continent, plus the large capitals.
+  cities_per_continent: 15
+  capital_min_population: 1000000
+
+on-run-start:
+  # normalize_region strips accents before comparing GeoNames and GEM region names.
+  - "CREATE EXTENSION IF NOT EXISTS unaccent"
+
+models:
+  ot7:
+    silver:
+      +schema: silver
+      +materialized: table

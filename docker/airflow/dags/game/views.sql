@@ -1,4 +1,4 @@
--- The game reads only these views: the staging and simulation tables can change without breaking it.
+-- The game reads only these views: the silver and simulation tables can change without breaking it.
 -- Views run with their owner's rights, so game_reader needs no access to the tables behind them.
 
 CREATE SCHEMA IF NOT EXISTS game;
@@ -23,11 +23,11 @@ SELECT toll.des,
        toll.shaking_class,
        toll.wind_class
 FROM simulation.event_toll AS toll
-JOIN staging.stg_asteroid AS asteroid ON asteroid.des = toll.des
-JOIN staging.stg_city AS city ON city.geonameid = toll.geonameid
+JOIN silver.stg_asteroid AS asteroid ON asteroid.des = toll.des
+JOIN silver.stg_city AS city ON city.geonameid = toll.geonameid
 -- NOT IN rather than NOT EXISTS: the planner takes the anti-join to keep almost no row and picks nested loops,
 -- 30 s per draw on 356,000 scenarios. des is a primary key, so NOT IN never meets a NULL.
-WHERE toll.des NOT IN (SELECT des FROM staging.stg_asteroid_removed);
+WHERE toll.des NOT IN (SELECT des FROM silver.stg_asteroid_removed);
 
 -- Only sudden, local disasters with a known death toll: a decade-long famine is no match for an impact.
 DROP VIEW IF EXISTS game.historical_disaster;
@@ -43,7 +43,7 @@ SELECT disaster.dis_no,
        intensity.max_wind_kmh,
        COALESCE(intensity.shaking_class, 'Not applicable') AS shaking_class,
        COALESCE(intensity.wind_class, 'Not applicable') AS wind_class
-FROM staging.stg_disaster AS disaster
+FROM silver.stg_disaster AS disaster
 LEFT JOIN simulation.historical_intensity AS intensity ON intensity.dis_no = disaster.dis_no
 WHERE disaster.deaths IS NOT NULL
   AND (disaster.disaster_type IN ('Earthquake', 'Storm', 'Flood', 'Volcanic activity')

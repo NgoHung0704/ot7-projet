@@ -1,0 +1,94 @@
+version: 2
+
+sources:
+  - name: bronze
+    description: Raw MongoDB batches copied by the export_bronze DAG, one JSONB document per row.
+    tables:
+      - name: sentry_objects
+        description: Sentry's list of potential impactors.
+      - name: sentry_details
+        description: Sentry's detail per asteroid, with its virtual impacts.
+      - name: sentry_removed
+        description: Asteroids Sentry took off its risk list.
+      - name: emdat_events
+        description: EM-DAT disaster records, one row of the Excel export each.
+      - name: geonames_cities
+        description: GeoNames cities of more than 15,000 inhabitants.
+      - name: geonames_countries
+        description: GeoNames country codes and continents.
+      - name: geonames_admin1
+        description: GeoNames first-level administrative regions.
+      - name: gem_exposure_adm1
+        description: GEM building exposure summaries per region.
+      - name: game_rounds
+        description: Game rounds, synthetic until the game records its own.
+
+models:
+  - name: stg_asteroid
+    description: One Sentry asteroid that can be simulated, with the date of its most probable virtual impact.
+    columns:
+      - name: des
+        description: Sentry designation.
+        data_tests: [unique, not_null]
+      - name: diameter_m
+        data_tests: [not_null]
+      - name: mass_kg
+        data_tests: [not_null]
+      - name: entry_speed_kms
+        description: Atmospheric entry speed (Sentry v_imp).
+        data_tests: [not_null]
+      - name: impact_date
+        description: Date of the virtual impact with the highest probability.
+        data_tests: [not_null]
+
+  - name: stg_asteroid_removed
+    description: Asteroids taken off Sentry's risk list.
+    columns:
+      - name: des
+        data_tests: [unique, not_null]
+
+  - name: stg_disaster
+    description: One EM-DAT record, with its damage in US$ (EM-DAT gives thousands).
+    columns:
+      - name: dis_no
+        description: EM-DAT DisNo.
+        data_tests: [unique, not_null]
+      - name: start_date
+        description: Start date; the 1st of the month or of the year when EM-DAT lacks the day or the month.
+        data_tests: [not_null]
+      - name: date_precision
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [day, month, year]
+      - name: deaths
+        description: Total deaths; null when EM-DAT has no figure, never 0.
+
+  - name: stg_city
+    description: The impact cities of the game, with the GEM building exposure of their region or country.
+    columns:
+      - name: geonameid
+        data_tests: [unique, not_null]
+      - name: latitude
+        data_tests: [not_null]
+      - name: longitude
+        data_tests: [not_null]
+      - name: gem_level
+        description: region when the GEM region was matched, country when only the country average applies.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [region, country]
+
+  - name: stg_round
+    description: One game round, with the player's two answers and whether they were right.
+    columns:
+      - name: round_id
+        data_tests: [unique, not_null]
+      - name: player_id
+        data_tests: [not_null]
+      - name: player_level
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [beginner, intermediate, expert]
