@@ -7,7 +7,7 @@ from datetime import datetime
 
 import requests
 
-from ingestion.common import clean_record, sha256_hex
+from docker.airflow.dags.ingestion.utils import clean_record, sha256_hex
 from ingestion.store import RawStore
 
 BASE_URL = "https://download.geonames.org/export/dump/"
@@ -63,7 +63,21 @@ FILES = (
 def ingest_geonames(
     store: RawStore, session: requests.Session, batch_id: str, run_id: str, now: datetime
 ) -> dict[str, int]:
-    """Returns the document count of each collection written; {} when no file changed."""
+    """Load the GeoNames files into `geonames_cities`, `geonames_countries` and `geonames_admin1`.
+
+    Three files are downloaded from the GeoNames dump:
+
+    - `cities15000.zip`: the cities over 15,000 inhabitants, the candidates of the game;
+    - `countryInfo.txt`: one document per country (ISO codes, name, continent, population...);
+    - `admin1CodesASCII.txt`: the admin-1 region names, used to link a city to its GEM region.
+
+    A file whose content is the one already ingested is skipped, so a run may write only some of
+    the collections. The files have no header row (except `countryInfo.txt`, which carries it as a
+    comment), so the columns are named from the GeoNames documentation and empty cells become null.
+    Each collection is written as its own batch.
+
+    Returns the number of documents written per collection, and {} when no file changed.
+    """
     written = {}
     for collection, name, parse in FILES:
         response = session.get(BASE_URL + name, timeout=120)

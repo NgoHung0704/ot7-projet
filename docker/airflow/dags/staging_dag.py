@@ -23,6 +23,7 @@ RAW_DB = "raw"
 
 @contextmanager
 def connections():
+    """Expose mongoDB store & Postgres store to the DAG"""
     mongo = MongoHook(mongo_conn_id=MONGO_CONN_ID).get_conn()
     warehouse = PostgresHook(postgres_conn_id=WAREHOUSE_CONN_ID).get_conn()
     try:
@@ -33,6 +34,12 @@ def connections():
 
 
 def run_stage(task_name: str, inputs: list[str], build) -> dict[str, int]:
+    """Stage one task and return its row counts, or skip the task.
+
+    `build` turns the latest complete raw batches of `inputs` into staging tables, using the
+    run's params (`max_reject_rate`, `force`). If there is nothing to build (raw missing,
+    empty, or unchanged), the task ends as skipped instead of failing.
+    """
     context = get_current_context()
     with connections() as (store, warehouse):
         result = stage(warehouse, store, task_name, inputs, build, context["run_id"],
@@ -46,8 +53,8 @@ def run_stage(task_name: str, inputs: list[str], build) -> dict[str, int]:
     dag_id="staging",
     schedule=(Asset("raw_sentry") | Asset("raw_emdat") | Asset("raw_geonames") | Asset("raw_gem")),
     start_date=datetime(2026, 11, 1, tzinfo=timezone.utc),
-    catchup=False,
-    max_active_runs=1,
+    catchup=False, # no catchup executions if some monthly executions were skipped
+    max_active_runs=1,  # two runs of the same month would delete each other's writes
     tags=["staging"],
     # force: rebuild even if the raw inputs did not change (trigger by hand after fixing the staging code)
     params={"cities_per_continent": 15, "capital_min_population": 1_000_000, "max_reject_rate": 0.10,

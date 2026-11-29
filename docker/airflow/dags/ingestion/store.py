@@ -1,11 +1,17 @@
-"""Batch writes into the raw MongoDB database, tracked by the ingest_catalog collection."""
+"""The raw MongoDB database, as used by the ingestion tasks and by staging.
+
+A source's data is written as a batch (one month, `batch_id`), and the `ingest_catalog`
+collection records which batch is the current one for each collection. Ingestion writes batches
+and reads the catalog to skip a source that did not change; staging reads the batch the catalog
+points to.
+"""
 
 import logging
 from datetime import UTC, datetime
 
 from pymongo.database import Database
 
-from ingestion.common import new_load_id
+from docker.airflow.dags.ingestion.utils import new_load_id
 
 CATALOG = "ingest_catalog"
 
@@ -13,16 +19,24 @@ log = logging.getLogger(__name__)
 
 
 class RawStore:
+    """The raw mongoDB database wrapper: one collection per source, plus `ingest_catalog`"""
+
     def __init__(self, db: Database):
         self.db = db
 
     def latest_complete(self, collection: str) -> dict | None:
+        """Find the latest collection that was successfullly downloaded.
+
+        Returns: the catalog entry of that batch (`batch_id`, `load_id`, `n_docs`,
+        `dataset_version`, `sha256`, `run_id`, `started_at`, `finished_at`), or None if the
+        collection was never ingested.
+        """
         return self.db[CATALOG].find_one(
             {"collection": collection, "status": "complete"}, sort=[("batch_id", -1)]
         )
 
     def read_latest(self, collection: str) -> list[dict]:
-        """The read rule for staging: the documents of the latest complete write."""
+        """The documents of the batch currently in use: what staging reads."""
         entry = self.latest_complete(collection)
         if entry is None:
             return []
@@ -31,10 +45,11 @@ class RawStore:
     def write_batch(
         self, collection: str, batch_id: str, docs: list[dict], meta: dict, run_id: str, now: datetime
     ) -> dict:
-        """Write first, then switch the catalog, then delete the superseded writes of this batch.
+        """Store `docs` as the new current batch of `collection` for the month `batch_id`.
 
-        A reader that follows the catalog never sees a half-written batch. A doc's own `_meta`
-        (url, sha256, retrieved_at of a re-used document…) overrides the common `meta`.
+        The batch becomes visible only once fully written, so a failed run leaves the previous one
+        in place. Re-running a month replaces its documents; other months are kept. Each document
+        records where it came from in `_meta`. Returns the catalog entry of the write.
         """
         load_id = new_load_id(collection, batch_id, now)
         defaults = {key: meta.get(key) for key in ("url", "dataset_version", "sha256")}

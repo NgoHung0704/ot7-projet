@@ -7,7 +7,7 @@ from datetime import datetime
 
 import requests
 
-from ingestion.common import clean_record, sha256_hex
+from docker.airflow.dags.ingestion.utils import clean_record, sha256_hex
 from ingestion.store import RawStore
 
 API_URL = "https://api.github.com/repos/gem/global_exposure_model"
@@ -45,7 +45,21 @@ def parse_csv(text: str) -> list[dict]:
 
 
 def ingest_gem(store: RawStore, session: requests.Session, batch_id: str, run_id: str, now: datetime) -> int | None:
-    """Returns the document count, or None when the repository has not changed since the last batch."""
+    """Load the GEM Global Exposure Model into the `gem_exposure_adm1` collection.
+
+    GEM publishes one CSV per country, giving the buildings, occupants and replacement cost of
+    each admin-1 region, split by occupancy type (residential, commercial...). This function:
+
+    - reads the latest commit of the GEM GitHub repository and does nothing when it is the one
+      already ingested;
+    - lists the admin-1 summary files of that commit, leaving out the "World" file, which repeats
+      the regions already present in the country files;
+    - downloads each file and stores one document per row (a region and an occupancy type), each
+      keeping the URL and hash of the file it came from;
+    - writes everything as one batch.
+
+    Returns the number of documents written, or None when nothing was ingested.
+    """
     sha = latest_commit(session)
     previous = store.latest_complete(COLLECTION)
     if previous and previous["dataset_version"] == sha:

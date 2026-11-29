@@ -1,7 +1,8 @@
 """Monthly raw ingestion: Sentry, EM-DAT, GeoNames and GEM into MongoDB (database `raw`).
 
 Each source is an independent task: one failing source does not stop the others.
-A task with nothing new to write ends as skipped.
+
+Idempotent: a task with nothing new to write ends as skipped.
 """
 
 from contextlib import contextmanager
@@ -11,7 +12,7 @@ from airflow.providers.mongo.hooks.mongo import MongoHook
 from airflow.sdk import Asset, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowSkipException
 
-from ingestion.common import batch_id_for, make_session
+from docker.airflow.dags.ingestion.utils import batch_id_for, make_session
 from ingestion.emdat import emdat_dir, ingest_emdat
 from ingestion.gem import ingest_gem
 from ingestion.geonames import ingest_geonames
@@ -24,6 +25,7 @@ RAW_DB = "raw"
 
 @contextmanager
 def raw_store():
+    """Expose mongoDB store to the DAG"""
     client = MongoHook(mongo_conn_id=MONGO_CONN_ID).get_conn()
     try:
         yield RawStore(client[RAW_DB])
@@ -32,7 +34,13 @@ def raw_store():
 
 
 def batch_args() -> tuple[str, str, datetime]:
-    """(batch_id, run_id, now): the batch is the month the run was triggered in."""
+    """Returns (batch_id, run_id, now)
+    
+    batch_id: identifies the month of the run (format YYYY-MM)
+    run_id: airflow id
+    now: timestamp of the call to this function
+    
+    """
     context = get_current_context()
     return batch_id_for(context["dag_run"].run_after), context["run_id"], datetime.now(timezone.utc)
 
@@ -41,7 +49,7 @@ def batch_args() -> tuple[str, str, datetime]:
     dag_id="ingest_raw",
     schedule="@monthly",
     start_date=datetime(2026, 11, 1, tzinfo=timezone.utc),
-    catchup=False,
+    catchup=False, # no catchup executions if some monthly executions were skipped
     max_active_runs=1,  # two runs of the same month would delete each other's writes
     tags=["ingestion"],
     default_args={"retries": 2, "retry_delay": timedelta(minutes=5)},
