@@ -190,6 +190,7 @@ The `app` service runs **Impact Duel** (Streamlit, `docker/app/`). It logs in as
 The bronze layer is the input of the dbt models: dbt has no MongoDB adapter, so `export_bronze` copies each raw MongoDB batch into PostgreSQL, schema `bronze`.
 
 - One table per MongoDB collection (`bronze.sentry_objects`, `bronze.emdat_events`, `bronze.game_rounds`…), with the columns `load_id`, `batch_id`, `loaded_at` and `doc`, the whole document as JSONB.
+- A first task creates every bronze table, even before its first batch: the dbt models read all of them.
 - One task per source. It runs after the source's raw asset (`raw_sentry`, `raw_emdat`, `raw_geonames`, `raw_gem`, `raw_game_rounds`), exports the batch the MongoDB catalog marks as current, and publishes `bronze_<source>`.
 - A batch is appended once, keyed by its `load_id`: older batches stay as history, and running the export again adds nothing (the task ends as skipped).
 - Quality check: the rows exported must match the catalog's document count, or the batch is rolled back and the task fails.
