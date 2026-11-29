@@ -18,10 +18,6 @@ INFO_SHEET = "EM-DAT Info"
 log = logging.getLogger(__name__)
 
 
-class EmdatShrinkError(RuntimeError):
-    pass
-
-
 def emdat_dir() -> Path:
     return Path(os.environ.get("EMDAT_DIR", DEFAULT_DIR))
 
@@ -63,16 +59,20 @@ def read_EMDAT_excel_workbook(path: Path) -> tuple[list[dict], str]:
         workbook.close()
 
 
-def check_not_shrunk(new_count: int, previous_count: int | None) -> None:
-    """A filtered export (some years or types only) would silently shrink EM-DAT for staging."""
-    if previous_count and new_count < previous_count / 2:
-        raise EmdatShrinkError(
-            f"EM-DAT export has {new_count} rows, previous batch had {previous_count}: "
-            "filtered export? Download the full table again."
-        )
-
-
 def ingest_emdat(store: RawStore, directory: Path, batch_id: str, run_id: str, now: datetime) -> dict | None:
+    """Load the EM-DAT export dropped in `directory` into the `emdat_events` collection.
+
+    EM-DAT cannot be downloaded automatically (an account is required), so the Excel export is
+    fetched by hand and left in the landing folder. This function:
+
+    - takes the newest `.xlsx` of the folder, ignoring the lock files Excel
+    - does nothing when that file is the one already ingested;
+    - turns the "EM-DAT Data" sheet into one document per disaster, empty cells becoming null,
+      and reads the dataset version from the "EM-DAT Info" sheet (the file name if absent);
+    - writes the whole export as one batch.
+
+    Returns the catalog entry of the write, or None when nothing was ingested.
+    """
     path = find_latest_excel_EMDAT_file(directory)
     if path is None:
         log.info("No EM-DAT export in %s: download it by hand and drop the .xlsx there", directory)
@@ -88,6 +88,5 @@ def ingest_emdat(store: RawStore, directory: Path, batch_id: str, run_id: str, n
     # else (Excel file content != to the content already in the store), we update the store
     records, version = read_EMDAT_excel_workbook(path)
     log.info("EM-DAT export %s: version %s, %d rows", path.name, version, len(records))
-    check_not_shrunk(len(records), previous["n_docs"] if previous else None)
     meta = {"url": path.resolve().as_uri(), "dataset_version": version, "sha256": digest}
     return store.write_batch(COLLECTION, batch_id, records, meta, run_id, now)

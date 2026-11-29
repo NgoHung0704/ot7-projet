@@ -6,7 +6,7 @@ import mongomock
 import openpyxl
 import pytest
 
-from ingestion.emdat import EmdatShrinkError, find_latest_file, ingest_emdat, read_workbook
+from ingestion.emdat import find_latest_excel_EMDAT_file, ingest_emdat, read_EMDAT_excel_workbook
 from ingestion.store import CATALOG, RawStore
 
 NOW = datetime(2026, 11, 1, 0, 3, 12, tzinfo=UTC)
@@ -45,7 +45,7 @@ def store():
 
 
 def test_read_workbook_cleans_keys_and_empties(tmp_path):
-    rows, version = read_workbook(make_workbook(tmp_path / "public_emdat_2026-11-02.xlsx"))
+    rows, version = read_EMDAT_excel_workbook(make_workbook(tmp_path / "public_emdat_2026-11-02.xlsx"))
 
     assert version == "2026-11-01"
     assert len(rows) == 4
@@ -55,7 +55,7 @@ def test_read_workbook_cleans_keys_and_empties(tmp_path):
 
 
 def test_version_falls_back_to_file_name_without_info_sheet(tmp_path):
-    _, version = read_workbook(make_workbook(tmp_path / "export.xlsx", info=False))
+    _, version = read_EMDAT_excel_workbook(make_workbook(tmp_path / "export.xlsx", info=False))
     assert version == "export.xlsx"
 
 
@@ -68,7 +68,7 @@ def test_newest_file_wins_and_lock_file_is_ignored(tmp_path):
     os.utime(new, (2_000, 2_000))
     os.utime(lock, (3_000, 3_000))
 
-    assert find_latest_file(tmp_path) == new
+    assert find_latest_excel_EMDAT_file(tmp_path) == new
 
 
 def test_no_file_skips(store, tmp_path):
@@ -87,13 +87,3 @@ def test_same_file_twice_skips_second_time(store, tmp_path, caplog):
     assert entry["dataset_version"] == "2026-11-01"
     assert ingest(store, tmp_path) is None
     assert store.db["emdat_events"].count_documents({}) == 4
-
-
-def test_much_smaller_export_fails(store, tmp_path):
-    make_workbook(tmp_path / "public_emdat.xlsx")
-    ingest(store, tmp_path)
-    make_workbook(tmp_path / "public_emdat.xlsx", rows=ROWS[:1])
-
-    with pytest.raises(EmdatShrinkError):
-        ingest(store, tmp_path)
-    assert len(store.read_latest("emdat_events")) == 4

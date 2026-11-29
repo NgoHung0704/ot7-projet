@@ -67,12 +67,24 @@ def ingest_sentry(
     now: datetime,
     min_interval_s: float = MIN_INTERVAL_S,
 ) -> dict[str, int]:
-    """Fetch the complete asteroid list, the removed asteroids and one detail document per asteroid.
+    """Fetch the Sentry asteroid data into three raw collections.
 
     See https://ssd-api.jpl.nasa.gov/doc/sentry.html for API description
 
-    A detail document is fetched again only when the asteroid's list record changed since the
-    last complete batch; otherwise the previous document is re-used.
+    - `sentry_objects`: every asteroid currently on the risk list.
+    - `sentry_removed`: the asteroids removed from the list since the last publication.
+    - `sentry_details`: the full detail of each asteroid (impact dates, energy, mass...).
+
+    The detail of an asteroid is downloaded again only when its entry in the list changed;
+    otherwise the previous detail is kept, so a monthly run only fetches the asteroids data that changed.
+
+    The API is called slowly because JPL blocks fast clients, and a blocked call waits before
+    retrying. An asteroid removed while the run is in progress is skipped. Nothing is written
+    until every call succeeded: a failed run leaves the previous batch in place, so staging never
+    mixes a new list with old details.
+
+    Returns the number of documents written per collection, plus how many details were downloaded,
+    re-used, and skipped because the object was removed during the run.
     """
     # Mode S: the full asteroid list (no parameter).
     asteroid_listing, asteroid_listing_url, asteroid_listing_sha256 = _get(session, {})
