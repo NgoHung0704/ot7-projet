@@ -61,11 +61,11 @@ All services should be `running`, and `healthy` when they have a health check.
 ### 5. Run the pipeline
 
 1. Open Airflow on [localhost:8080](http://localhost:8080). The user and password are `_AIRFLOW_WWW_USER_USERNAME` and `_AIRFLOW_WWW_USER_PASSWORD` in `docker/airflow/.env`.
-2. New DAGs start paused: switch on **`ingest_raw`**, **`staging`**, **`simulation`** and **`game_views`**.
+2. New DAGs start paused: switch on **`ingest_raw`**, **`export_bronze`**, **`staging`**, **`simulation`** and **`game_views`**.
 3. Trigger `ingest_raw` with the ▶ button.
    - The first run on an empty database takes about 30 minutes: it downloads the details of ~2,200 asteroids one at a time, as NASA's API requires.
    - The next runs take less than a minute. `ingest_raw` then runs by itself once a month.
-4. `staging` starts by itself each time `ingest_raw` brings new data.
+4. `export_bronze` and `staging` start by themselves each time `ingest_raw` brings new data.
 5. `simulation` rebuilds conditional asteroid × city tolls and historical intensity classes after staging changes. Trigger it manually after updating the simulation code.
 6. `game_views` runs after `simulation` and publishes the read-only views the game reads.
 
@@ -112,6 +112,8 @@ flowchart LR
   E[EM-DAT Excel export] --> I
   G[GeoNames, GEM exposure] --> I
   I[[ingest_raw, monthly]] --> M[(MongoDB raw)]
+  M --> B[[export_bronze]]
+  B --> BR[(PostgreSQL schema bronze)]
   M --> T[[staging]]
   T --> P[(PostgreSQL warehouse, schema staging)]
   P --> S2[[simulation]]
@@ -183,6 +185,16 @@ The `app` service runs **Impact Duel** (Streamlit, `docker/app/`). It logs in as
 - Asteroid figures are rounded to two significant figures: they are estimates, not predictions.
 - The score lives in the browser session only. Rounds are not stored.
 
+## Bronze
+
+The bronze layer is the input of the dbt models: dbt has no MongoDB adapter, so `export_bronze` copies each raw MongoDB batch into PostgreSQL, schema `bronze`.
+
+- One table per MongoDB collection (`bronze.sentry_objects`, `bronze.emdat_events`, `bronze.game_rounds`…), with the columns `load_id`, `batch_id`, `loaded_at` and `doc`, the whole document as JSONB.
+- One task per source. It runs after the source's raw asset (`raw_sentry`, `raw_emdat`, `raw_geonames`, `raw_gem`, `raw_game_rounds`), exports the batch the MongoDB catalog marks as current, and publishes `bronze_<source>`.
+- A batch is appended once, keyed by its `load_id`: older batches stay as history, and running the export again adds nothing (the task ends as skipped).
+- Quality check: the rows exported must match the catalog's document count, or the batch is rolled back and the task fails.
+- To read the current batch of a table: `WHERE load_id = (SELECT load_id FROM bronze.<table> ORDER BY loaded_at DESC LIMIT 1)`.
+
 ## Star schema
 
 The final dimension/fact loader remains issue #10. [The Q5 example](sql/simulation_q5.sql) compares shared classes directly on simulation outputs while that loader is pending.
@@ -190,7 +202,7 @@ The final dimension/fact loader remains issue #10. [The Q5 example](sql/simulati
 ## Postgres & mongo
 
 - **MongoDB holds the raw data.** The APIs return documents whose format can change. A schema-less store keeps them exactly as received, so the ingestion stays simple and nothing is lost.
-- **PostgreSQL holds the warehouse.** It holds clean, typed tables: the `staging` and `simulation` schemas, the `game` views the game reads, and later the star schema the notebooks query.
+- **PostgreSQL holds the warehouse.** It holds the `bronze` copy of the raw batches, clean typed tables in the `staging` and `simulation` schemas, the `game` views the game reads, and later the star schema the notebooks query.
 
 ## Tests
 
