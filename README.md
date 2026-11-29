@@ -61,25 +61,25 @@ All services should be `running`, and `healthy` when they have a health check.
 ### 5. Run the pipeline
 
 1. Open Airflow on [localhost:8080](http://localhost:8080). The user and password are `_AIRFLOW_WWW_USER_USERNAME` and `_AIRFLOW_WWW_USER_PASSWORD` in `docker/airflow/.env`.
-2. New DAGs start paused: switch on **`ingest_raw`**, **`staging`**, **`simulation`** and **`game_views`**.
+2. New DAGs start paused: switch on **`ingest_raw`**, **`export_bronze`**, **`transform_silver`**, **`simulation`** and **`transform_gold`**.
 3. Trigger `ingest_raw` with the ▶ button.
    - The first run on an empty database takes about 30 minutes: it downloads the details of ~2,200 asteroids one at a time, as NASA's API requires.
    - The next runs take less than a minute. `ingest_raw` then runs by itself once a month.
-4. `staging` starts by itself each time `ingest_raw` brings new data.
-5. `simulation` rebuilds conditional asteroid × city tolls and historical intensity classes after staging changes. Trigger it manually after updating the simulation code.
-6. `game_views` runs after `simulation` and publishes the read-only views the game reads.
-7. Once `game_views` has run, trigger **`generate_rounds`** with the ▶ button to write the synthetic game rounds into MongoDB. See [Game rounds](#game-rounds).
+4. `export_bronze` starts by itself each time `ingest_raw` brings new data, then `transform_silver` rebuilds the silver layer with dbt.
+5. `simulation` rebuilds conditional asteroid × city tolls and historical intensity classes after the silver layer changes. Trigger it manually after updating the simulation code.
+6. `transform_gold` runs after `simulation`: dbt refreshes the star schema and the views the game reads, then tests them.
+7. Once `transform_gold` has run, trigger **`generate_rounds`** with the ▶ button to write the synthetic game rounds into MongoDB. See [Game rounds](#game-rounds).
 
 ### 6. Play
 
-Open the game on [localhost:8501](http://localhost:8501) once `game_views` has run. After a change to `docker/app/`, rebuild it with `docker compose up -d --build app`.
+Open the game on [localhost:8501](http://localhost:8501) once `transform_gold` has run. After a change to `docker/app/`, rebuild it with `docker compose up -d --build app`.
 
 ### 7. Look at the data
 
 | Data | Where | Login |
 |---|---|---|
 | Raw data, as downloaded (database `raw`) | mongo-express on [localhost:8081](http://localhost:8081) | `MONGO_EXPRESS_USERNAME` / `MONGO_EXPRESS_PASSWORD` in `docker/mongo/.env` |
-| Clean tables (schema `staging`) | pgAdmin on [localhost:5050](http://localhost:5050) | `PGADMIN_DEFAULT_EMAIL` / `PGADMIN_DEFAULT_PASSWORD` in `docker/airflow/.env` |
+| Bronze copy of the raw data, clean tables (schemas `bronze`, `silver`) | pgAdmin on [localhost:5050](http://localhost:5050) | `PGADMIN_DEFAULT_EMAIL` / `PGADMIN_DEFAULT_PASSWORD` in `docker/airflow/.env` |
 
 The first time you open pgAdmin, register the warehouse:
 
@@ -87,7 +87,7 @@ The first time you open pgAdmin, register the warehouse:
 2. In the *Connection* tab:
    - host `database`, port `5432`;
    - maintenance database, username and password: `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` from `docker/postgres/.env`.
-3. The tables are under *Databases* → your database → *Schemas* → `staging` → *Tables*.
+3. The tables are under *Databases* → your database → *Schemas* → `bronze`, `silver`, `simulation` → *Tables*.
 
 ### 8. Stop
 
@@ -113,16 +113,19 @@ flowchart LR
   E[EM-DAT Excel export] --> I
   G[GeoNames, GEM exposure] --> I
   I[[ingest_raw, monthly]] --> M[(MongoDB raw)]
-  M --> T[[staging]]
-  T --> P[(PostgreSQL warehouse, schema staging)]
+  M --> B[[export_bronze]]
+  B --> BR[(PostgreSQL schema bronze)]
+  BR --> T[[transform_silver: dbt]]
+  T --> P[(PostgreSQL schema silver)]
   P --> S2[[simulation]]
   S2 --> R[(PostgreSQL schema simulation)]
-  R --> V[[game_views]]
-  V --> GV[(PostgreSQL schema game)]
+  R --> G2[[transform_gold: dbt]]
+  P --> G2
+  G2 --> GOLD[(PostgreSQL schema gold: star schema)]
+  G2 --> GV[(PostgreSQL schema game: views)]
   GV --> APP[Impact Duel game, Streamlit]
   GV --> GR[[generate_rounds, manual]]
   GR --> M
-  R -.-> N[star schema loader: to come]
 ```
 
 ## Airflow
@@ -140,18 +143,20 @@ flowchart LR
 - `ingest_catalog` records each complete batch. Readers take the latest complete batch of a collection.
 - A source that did not change is skipped: same EM-DAT file, same GEM commit, same GeoNames files.
 
-**`staging`** runs each time `ingest_raw` publishes a new batch. It turns the raw data into clean tables in PostgreSQL, schema `staging`:
+**`transform_silver`** runs each time a bronze table receives a new batch. It runs `dbt build --select silver`: the dbt models of [`dbt/models/silver/`](dbt/models/silver), then their tests. Each model is a SQL `SELECT` over the current batch of its bronze tables, rebuilt as a table in schema `silver`:
 
 | Table | One row per |
 |---|---|
-| `stg_asteroid` | asteroid of the latest Sentry list: diameter in m, entry speed, energy, impact probability, most probable impact date |
+| `stg_asteroid` | asteroid of the latest Sentry list that has a size, a mass, an entry speed and an impact date: diameter in m, entry speed, energy, impact probability, most probable impact date |
 | `stg_asteroid_removed` | asteroid removed from the Sentry list |
 | `stg_disaster` | EM-DAT disaster: start date and its precision, deaths, damage in US$. Missing figures stay empty, never 0 |
-| `stg_city` | impact city: the 15 most populous of each continent plus capitals over 1 M inhabitants, with their GEM region values |
-| `quarantine` | rejected row, with the check that rejected it |
+| `stg_city` | impact city: the 15 most populous of each continent plus capitals over 1 M inhabitants (dbt variables `cities_per_continent`, `capital_min_population`), with their GEM region values |
+| `stg_round` | game round |
 
-- A task rebuilds its tables only when its raw data changed.
-- To rebuild after changing the staging code, trigger `staging` by hand with the configuration `{"force": true}`.
+- A record missing what a table needs is left out of it (e.g. an asteroid without a mass).
+- Quality checks are dbt tests, declared in [`silver.yml`](dbt/models/silver/silver.yml) with the column documentation: unique and not-null keys, accepted values. A failing test fails the task, and the simulation does not run.
+- dbt runs in its own virtualenv in the Airflow image (`/home/airflow/dbt-venv`), with the credentials of the Airflow connection `postgres_warehouse` (`dags/dbt_runner.py`). Nothing is hard-coded in [`profiles.yml`](dbt/profiles.yml).
+- Databases created before the silver layer still hold the schema `staging` of the former Python staging. Nothing reads it any more once `transform_gold` has run; it can be dropped with `DROP SCHEMA staging CASCADE`.
 
 ## Simulation
 
@@ -166,14 +171,14 @@ $env:PYTHONPATH = 'docker/airflow/dags'
 
 ## Game views
 
-The `game_views` DAG runs after `simulation`. It publishes the views the game reads, in schema `game`, and the read-only role `game_reader` that the game logs in with. Its password is `GAME_READER_PASSWORD` in the root `.env`.
+The views the game reads are dbt models ([`dbt/models/game/`](dbt/models/game)) in schema `game`, built by `transform_gold`. The game logs in as the read-only role `game_reader`, which may read these views and nothing else: `transform_gold` creates it before dbt runs, with the password `GAME_READER_PASSWORD` of the root `.env`.
 
 | View | One row per |
 |---|---|
 | `asteroid_scenario` | asteroid still on the Sentry list × impact city: diameter, entry speed, city, population, coordinates, deaths, damage, intensity classes |
 | `historical_disaster` | sudden EM-DAT disaster (earthquake, storm, flood, volcanic activity, mass movement, explosion, industrial accident) with a known death toll: deaths, inflation-adjusted damage when known, intensity classes |
 
-The views read the `staging` and `simulation` tables live, so the game always sees the latest build. Run `game_views` again only after changing `docker/airflow/dags/game/views.sql`.
+The views read the `silver` and `simulation` tables live. dbt drops and recreates the silver tables, which drops the views with them: `transform_gold` recreates them after the simulation that follows, so the game is unavailable for a few seconds after each silver rebuild.
 
 ## Game
 
@@ -194,14 +199,39 @@ The game stores no round, so the report's player questions (Q1, Q2, Q7, Q8) run 
 - **Players.** Each has a country (one of the cities' countries) and a signup date. A player is a `beginner`, becomes `intermediate` after 30 rounds and `expert` after 120, counted at the start of each day.
 - **Answers.** For deaths and for damage separately, the player picks the asteroid with probability `logistic(1.5 · log10((asteroid + 1) / (disaster + 1)) + bias)`. The bias towards the asteroid is 2.0 for a beginner, 1.0 for an intermediate player and 0.3 for an expert: people overestimate rare, spectacular hazards (Lichtenstein et al., 1978; Slovic, 1987), less so with experience. On the real data, deaths accuracy rises from 68% for beginners to 84% for experts, and beginners pick the asteroid in 64% of the rounds where the disaster was worse.
 
+## Bronze
+
+The bronze layer is the input of the dbt models: dbt has no MongoDB adapter, so `export_bronze` copies each raw MongoDB batch into PostgreSQL, schema `bronze`.
+
+- One table per MongoDB collection (`bronze.sentry_objects`, `bronze.emdat_events`, `bronze.game_rounds`…), with the columns `load_id`, `batch_id`, `loaded_at` and `doc`, the whole document as JSONB.
+- A first task creates every bronze table, even before its first batch: the dbt models read all of them.
+- One task per source. It runs after the source's raw asset (`raw_sentry`, `raw_emdat`, `raw_geonames`, `raw_gem`, `raw_game_rounds`), exports the batch the MongoDB catalog marks as current, and publishes `bronze_<source>`.
+- A batch is appended once, keyed by its `load_id`: older batches stay as history, and running the export again adds nothing (the task ends as skipped).
+- Quality check: the rows exported must match the catalog's document count, or the batch is rolled back and the task fails.
+- To read the current batch of a table: `WHERE load_id = (SELECT load_id FROM bronze.<table> ORDER BY loaded_at DESC LIMIT 1)`.
+
 ## Star schema
 
-The final dimension/fact loader remains issue #10. [The Q5 example](sql/simulation_q5.sql) compares shared classes directly on simulation outputs while that loader is pending.
+The gold layer is the star schema of the report, built by dbt ([`dbt/models/gold/`](dbt/models/gold)) in schema `gold` by `transform_gold`, which runs `dbt build --select tag:gold` (models, snapshot and tests) after each simulation.
+
+| Table | One row per | History |
+|---|---|---|
+| `fact_event_toll` | event at one place: an EM-DAT record in its country, or an asteroid version striking a city. Deaths and damage | incremental: the tolls of the current events are upserted, those of older asteroid versions stay; a scenario the simulation dropped is deleted |
+| `fact_round` | round played: the player's two answers and whether they were right | rebuilt from the current sample of rounds |
+| `dim_event` | historical disaster, or asteroid version | Type 2 on an asteroid's diameter, mass, entry speed and intensity, from the dbt snapshot `asteroid_versions`; a removed asteroid's version is closed. Type 1 on the rest |
+| `dim_location` | impact city, or whole country of a historical disaster | Type 1 |
+| `dim_date` | date a fact refers to, with `decade` | static |
+| `dim_player` | player version: one per level reached, computed from the rounds | Type 2 on level, Type 1 on country and signup date |
+
+- Keys are BIGINT surrogate keys computed from the natural keys (macro `surrogate_key`), so rebuilding a dimension never breaks the facts that point to it.
+- Tests and documentation are in [`gold.yml`](dbt/models/gold/gold.yml): unique and not-null keys, facts → dimensions relationships, accepted values. Two checks of the report on the rounds are singular tests in [`dbt/tests/`](dbt/tests), as warnings: every round reaches `fact_round` (referential), and its answers agree with `fact_event_toll` (consistency). They warn when Sentry revises or removes an asteroid after the rounds were generated; generating the rounds again clears them.
+- Indexes on the fact keys support the analytical queries.
+- The `database` service no longer runs `sql/schema.sql` (the pseudocode of the report) at its first start: dbt creates the star schema. Databases created before hold its empty tables in schema `public`; nothing uses them, and they can be dropped.
 
 ## Postgres & mongo
 
 - **MongoDB holds the raw data.** The APIs return documents whose format can change. A schema-less store keeps them exactly as received, so the ingestion stays simple and nothing is lost.
-- **PostgreSQL holds the warehouse.** It holds clean, typed tables: the `staging` and `simulation` schemas, the `game` views the game reads, and later the star schema the notebooks query.
+- **PostgreSQL holds the warehouse.** It holds the `bronze` copy of the raw batches, clean typed tables in the `silver` and `simulation` schemas, the `game` views the game reads, and later the star schema the notebooks query.
 
 ## Tests
 
@@ -211,4 +241,4 @@ python -m venv .venv
 .venv/Scripts/python -m pytest
 ```
 
-The tests that write to PostgreSQL run only when `WAREHOUSE_TEST_DSN` points to a database, for example the stack's warehouse: `postgresql://username:password@localhost:5433/warehouse`. They reset the `staging` schema, so do not point them at data you want to keep. `tests/test_dag.py` runs only where Airflow is installed, for example inside the Airflow image.
+The tests that write to PostgreSQL run only when `WAREHOUSE_TEST_DSN` points to a database, for example the stack's warehouse: `postgresql://username:password@localhost:5433/warehouse`. `tests/test_dag.py` runs only where Airflow is installed, for example inside the Airflow image.

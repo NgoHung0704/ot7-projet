@@ -1,0 +1,135 @@
+version: 2
+
+sources:
+  - name: simulation
+    description: Conditional asteroid × city tolls and historical intensity classes, computed in Python by the simulation DAG.
+    tables:
+      - name: event_toll
+        description: One simulated asteroid striking one impact city.
+      - name: historical_intensity
+        description: Shaking and wind classes of the EM-DAT disasters, on the same scales as the asteroids.
+
+models:
+  - name: asteroid_attributes
+    description: What the asteroid_versions snapshot watches, from silver and the simulation.
+
+  - name: dim_event
+    description: >
+      Every event: the historical disasters (Type 1) and every version of the asteroids (Type 2, from the
+      asteroid_versions snapshot, on diameter, mass, entry speed and intensity). Asteroid attributes are empty
+      for historical disasters.
+    columns:
+      - name: event_key
+        description: Surrogate key, stable across rebuilds.
+        data_tests: [unique, not_null]
+      - name: event_id
+        description: Natural key, EM-DAT DisNo. or Sentry designation.
+        data_tests: [not_null]
+      - name: origin
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Historical, Simulated]
+      - name: shaking_class
+        description: Magnitude band, e.g. "6-7", or "Not applicable".
+      - name: wind_class
+        description: Saffir-Simpson band, e.g. "178-209 km/h", or "Not applicable".
+      - name: valid_from
+        description: Start of the version; the start date for a historical disaster.
+      - name: valid_to
+        description: End of the version, 9999-12-31 for the current one.
+      - name: is_current
+        description: True for the current version.
+
+  - name: dim_location
+    description: An impact city, or the whole country of a historical disaster. Type 1.
+    columns:
+      - name: location_key
+        data_tests: [unique, not_null]
+      - name: location_id
+        description: GeoNames id of a city, or ISO 3166 alpha-3 code of a country.
+        data_tests: [unique, not_null]
+      - name: city
+        description: Impact city; "Whole country" for a historical disaster.
+
+  - name: dim_date
+    description: Every date a fact refers to.
+    columns:
+      - name: date_key
+        description: YYYYMMDD.
+        data_tests: [unique, not_null]
+      - name: decade
+        description: e.g. 2020.
+
+  - name: dim_player
+    description: The players, Type 2 on level (one version per level reached), Type 1 on country and signup date.
+    columns:
+      - name: player_key
+        data_tests: [unique, not_null]
+      - name: player_id
+        description: Game account id.
+        data_tests: [not_null]
+      - name: level
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [beginner, intermediate, expert]
+
+  - name: fact_event_toll
+    description: >
+      Consequences of one event at one place: one historical disaster in one country, or one asteroid version
+      striking one city. Incremental. Simulated tolls are alternative scenarios: aggregate them with AVG or MAX.
+    columns:
+      - name: event_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_event')
+                field: event_key
+      - name: location_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_location')
+                field: location_key
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: deaths
+        description: Observed (EM-DAT Total Deaths) or estimated by the simulation; empty when EM-DAT has no figure.
+      - name: damage_usd
+        description: EM-DAT Total Damage, Adjusted, or replacement cost of the buildings hit; empty when EM-DAT has no figure.
+
+  - name: fact_round
+    description: One round played, with the player's two answers and whether they were right.
+    columns:
+      - name: round_id
+        description: Id of the round (degenerate dimension).
+        data_tests: [unique, not_null]
+      - name: player_key
+        description: Player version when the round was played.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_player')
+                field: player_key
+      - name: asteroid_event_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_event')
+                field: event_key
+      - name: disaster_event_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_event')
+                field: event_key
+      - name: chose_asteroid_damage
+        description: 1 if the player said the asteroid causes more material damage; empty when damage was not asked.
