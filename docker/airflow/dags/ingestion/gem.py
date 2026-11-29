@@ -7,7 +7,7 @@ from datetime import datetime
 
 import requests
 
-from ingestion.common import clean_record, sha256_hex
+from docker.airflow.dags.ingestion.utils import clean_record, sha256_hex
 from ingestion.store import RawStore
 
 API_URL = "https://api.github.com/repos/gem/global_exposure_model"

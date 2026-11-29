@@ -12,7 +12,7 @@ from airflow.providers.mongo.hooks.mongo import MongoHook
 from airflow.sdk import Asset, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowSkipException
 
-from ingestion.common import batch_id_for, make_session
+from docker.airflow.dags.ingestion.utils import batch_id_for, make_session
 from ingestion.emdat import emdat_dir, ingest_emdat
 from ingestion.gem import ingest_gem
 from ingestion.geonames import ingest_geonames
