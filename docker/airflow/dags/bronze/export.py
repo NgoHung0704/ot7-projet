@@ -46,11 +46,13 @@ def _count(cur, collection: str, load_id: str) -> int:
 def export_collection(store: RawStore, conn, collection: str) -> int:
     """Rows added to bronze.<collection>: the current batch, or 0 if it is already there or missing."""
     entry = store.latest_complete(collection)
-    if entry is None:
-        log.info("%s: never ingested, nothing to export", collection)
-        return 0
     with conn.cursor() as cur:
+        # Created even empty: the dbt models read every bronze table, including those not ingested yet.
         _create_table(cur, collection)
+        if entry is None:
+            conn.commit()
+            log.info("%s: never ingested, nothing to export", collection)
+            return 0
         if _count(cur, collection, entry["load_id"]):
             conn.commit()
             log.info("%s: batch %s already in bronze", collection, entry["load_id"])
