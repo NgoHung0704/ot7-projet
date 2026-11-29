@@ -1,8 +1,8 @@
-"""The raw MongoDB database, as used by the ingestion tasks and by staging.
+"""The raw MongoDB database, as used by the ingestion tasks and by the export to bronze.
 
 A source's data is written as a batch (one month, `batch_id`), and the `ingest_catalog`
 collection records which batch is the current one for each collection. Ingestion writes batches
-and reads the catalog to skip a source that did not change; staging reads the batch the catalog
+and reads the catalog to skip a source that did not change; the bronze export reads the batch the catalog
 points to.
 """
 
@@ -36,7 +36,7 @@ class RawStore:
         )
 
     def read_latest(self, collection: str) -> list[dict]:
-        """The documents of the batch currently in use: what staging reads."""
+        """The documents of the batch currently in use."""
         entry = self.latest_complete(collection)
         if entry is None:
             return []

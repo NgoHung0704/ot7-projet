@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from staging.warehouse import transaction
+from db import transaction
 
 VIEWS = Path(__file__).with_name("views.sql")
 

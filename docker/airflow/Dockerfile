@@ -17,3 +17,6 @@ RUN pip install --no-cache-dir \
     "apache-airflow==${AIRFLOW_VERSION}" \
     --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt" \
     && pip install --no-cache-dir -r requirements.txt
+
+# dbt in its own virtualenv: its dependencies clash with Airflow's. dags/dbt_runner.py calls this binary.
+RUN python -m venv /home/airflow/dbt-venv     && /home/airflow/dbt-venv/bin/pip install --no-cache-dir dbt-core==1.11.17 dbt-postgres==1.11.0

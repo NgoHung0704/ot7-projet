@@ -80,7 +80,7 @@ def ingest_sentry(
 
     The API is called slowly because JPL blocks fast clients, and a blocked call waits before
     retrying. An asteroid removed while the run is in progress is skipped. Nothing is written
-    until every call succeeded: a failed run leaves the previous batch in place, so staging never
+    until every call succeeded: a failed run leaves the previous batch in place, so the export to bronze never
     mixes a new list with old details.
 
     Returns the number of documents written per collection, plus how many details were downloaded,
@@ -143,7 +143,7 @@ def ingest_sentry(
                 asteroids_processed_count, total_asteroids, details_fetched_count, details_reused_count,
             )
 
-    # Written together once everything is fetched: staging never sees this month's list
+    # Written together once everything is fetched: bronze never sees this month's list
     # next to last month's details.
     store.write_batch(
         "sentry_objects", batch_id, asteroid_listing["data"],

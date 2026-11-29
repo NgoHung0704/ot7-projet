@@ -1,11 +1,11 @@
-"""Atomically rebuild simulation outputs from one consistent staging snapshot."""
+"""Atomically rebuild simulation outputs from one consistent snapshot of the silver layer."""
 
 from pathlib import Path
 
 from simulation.intensity import historical_intensity
 from simulation.model import simulate
 from simulation.physics import profile
-from staging.warehouse import transaction
+from db import transaction
 
 DDL = Path(__file__).with_name("schema.sql")
 RESULT_COLUMNS = ("des", "geonameid", "impact_date", "origin", "deaths", "damage_usd", "magnitude",
@@ -15,7 +15,7 @@ HISTORICAL_COLUMNS = ("dis_no", "magnitude", "max_wind_kmh", "shaking_class", "w
 
 
 def _read(cur, table: str) -> list[dict]:
-    cur.execute(f"SELECT * FROM staging.{table}")
+    cur.execute(f"SELECT * FROM silver.{table}")
     columns = [column[0] for column in cur.description]
     return [dict(zip(columns, row)) for row in cur.fetchall()]
 
@@ -35,8 +35,8 @@ def rebuild(conn) -> dict[str, int]:
     with transaction(conn):
         with conn.cursor() as cur:
             cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            # Staging replaces tables with TRUNCATE, which is not MVCC-safe; lock before taking a snapshot.
-            cur.execute("LOCK TABLE staging.stg_asteroid, staging.stg_city, staging.stg_disaster IN SHARE MODE")
+            # Read all silver tables from one snapshot, while no dbt run replaces them.
+            cur.execute("LOCK TABLE silver.stg_asteroid, silver.stg_city, silver.stg_disaster IN SHARE MODE")
             cur.execute("SELECT pg_advisory_xact_lock(41571)")
             cur.execute(DDL.read_text(encoding="utf-8"))
             asteroids = _read(cur, "stg_asteroid")
