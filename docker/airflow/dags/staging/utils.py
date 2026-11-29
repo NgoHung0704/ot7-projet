@@ -1,4 +1,4 @@
-"""Raw values arrive as text or numbers, sometimes missing: convert without ever turning "missing" into 0."""
+"""to_float and to_int utils"""
 
 
 def to_float(value) -> float | None:

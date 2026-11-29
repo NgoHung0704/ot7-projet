@@ -2,8 +2,8 @@
 
 from datetime import date
 
-from staging.convert import to_float, to_int
-from staging.quality import reject
+from docker.airflow.dags.staging.utils import to_float, to_int
+from docker.airflow.dags.staging.quarantine import reject
 
 SOURCE = "emdat"
 DISASTER_COLUMNS = [
