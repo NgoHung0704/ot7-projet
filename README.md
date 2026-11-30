@@ -122,17 +122,21 @@ flowchart LR
 
 ## Screenshots
 
-**Airflow DAGs.** Every DAG is active and its last run succeeded (29 November 2026, real data).
+Taken on 30 November 2026 on the real data. Click an image to open it at full resolution.
+
+**Airflow DAGs.** Every DAG is active and its last run succeeded. The asset-triggered DAGs show the asset they wait for; `ingest_raw` (monthly) and `load_played_rounds` (hourly) run on a schedule.
 
 ![Airflow DAG list](docs/images/airflow_dags.png)
 
-**How the DAGs wake each other**, through Airflow Assets (Airflow's dependency graph, in two parts): `ingest_raw` publishes the raw assets, `export_bronze` the bronze ones, then `transform_silver`, `simulation`, `transform_gold` and `generate_rounds` follow.
+**How the DAGs wake each other**, through Airflow Assets (Airflow's dependency graph): `ingest_raw` publishes the raw assets, `export_bronze` the bronze ones, then `transform_silver`, `simulation`, `transform_gold` and `generate_rounds` follow. `generate_rounds` publishes `raw_game_rounds`, which loops back to `export_bronze`.
 
-![Airflow dependencies, from ingest_raw to simulation](docs/images/airflow_dependencies_1.png)
+![Airflow dependencies, from ingest_raw to generate_rounds](docs/images/airflow_dependencies.png)
 
-![Airflow dependencies, from simulation to generate_rounds](docs/images/airflow_dependencies_2.png)
+**Tasks of one DAG**, `export_bronze`: the bronze tables are created first, then one export task per source.
 
-**dbt lineage graph** (`dbt docs generate`): the bronze and simulation sources (green) feed the silver models, the snapshot, the star schema and the game views; the two singular tests on the rounds come last.
+![Tasks of export_bronze](docs/images/airflow_export_bronze.png)
+
+**dbt lineage graph** (`dbt docs generate`): the bronze and simulation sources (green) feed the silver models, the snapshot `asteroid_versions`, the star schema, the game views and the analytics; the two singular tests on the rounds come last. `stg_round` merges the synthetic rounds (`bronze.game_rounds`) and the rounds played in the game (`bronze.played_rounds`).
 
 ![dbt lineage graph](docs/images/dbt_lineage.png)
 
