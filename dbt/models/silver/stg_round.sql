@@ -1,6 +1,17 @@
--- One row per game round, as the game (or generate_rounds) wrote it into raw.game_rounds.
+-- One row per game round: the current synthetic sample (raw.game_rounds, written by generate_rounds) and every
+-- round played in the game (raw.played_rounds), which only ever adds up. Both have the same fields.
+with rounds as (
+    select (doc ->> 'round_id')::bigint as round_id, true as is_synthetic, doc
+    from ({{ current_batch('game_rounds') }}) as batch
+    union all
+    -- The game identifies a round by a UUID; the hash keeps round_id a BIGINT.
+    select {{ surrogate_key("doc ->> 'round_id'") }}, false, doc
+    from {{ source('bronze', 'played_rounds') }}
+)
+
 select
-    (doc ->> 'round_id')::bigint as round_id,
+    round_id,
+    is_synthetic,
     doc ->> 'player_id' as player_id,
     doc ->> 'player_country' as player_country,
     doc ->> 'player_level' as player_level,
@@ -14,4 +25,4 @@ select
     (doc ->> 'chose_asteroid_damage')::boolean as chose_asteroid_damage,  -- null when damage was not asked
     (doc ->> 'correct_damage')::boolean as correct_damage,
     (doc ->> 'response_time_s')::double precision as response_time_s
-from ({{ current_batch('game_rounds') }}) as batch
+from rounds

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from airflow.sdk import Asset, dag, task
 
-from dbt_runner import run_dbt
+from dbt_runner import DBT_POOL, run_dbt
 
 
 @dag(
@@ -21,7 +21,7 @@ from dbt_runner import run_dbt
     doc_md=__doc__,
 )
 def transform_silver():
-    @task(outlets=[Asset("silver")])
+    @task(outlets=[Asset("silver")], pool=DBT_POOL)
     def dbt_build_silver() -> None:
         run_dbt("build", "--select", "silver")
 

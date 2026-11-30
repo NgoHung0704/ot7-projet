@@ -1,5 +1,5 @@
-"""Write the synthetic sample of game rounds into MongoDB (raw.game_rounds), as the game would, until the game
-records its own: the report's player questions (Q1, Q2, Q7, Q8) need rounds.
+"""Write the synthetic sample of game rounds into MongoDB (raw.game_rounds), with the fields of the rounds the
+game records (raw.played_rounds): the report's player questions need far more rounds than a class can play.
 
 Runs after each gold refresh, since it draws from the game views. The same seed always gives the same rounds, and
 a new run replaces the previous sample. When the events and the seed are those of the current sample, the run ends
