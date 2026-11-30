@@ -97,3 +97,15 @@ models:
           - accepted_values:
               arguments:
                 values: [beginner, intermediate, expert]
+      - name: chose_asteroid_deaths
+        description: True if the player said the asteroid causes more deaths. Always set, never null.
+        data_tests: [not_null]
+      - name: correct_deaths
+        description: >
+          True if the player's answer about deaths was correct. Always set, never null: the deaths question is
+          asked in every round, unlike damage.
+        data_tests: [not_null]
+      - name: chose_asteroid_damage
+        description: True if the player said the asteroid causes more material damage; null when damage was not asked.
+      - name: correct_damage
+        description: True if the player's answer about damage was correct; null when damage was not asked.

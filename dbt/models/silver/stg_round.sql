@@ -1,5 +1,7 @@
 -- One row per game round: the current synthetic sample (raw.game_rounds, written by generate_rounds) and every
 -- round played in the game (raw.played_rounds), which only ever adds up. Both have the same fields.
+-- correct_deaths is always set (the deaths question is asked in every round); correct_damage is null when damage
+-- was not asked.
 with rounds as (
     select (doc ->> 'round_id')::bigint as round_id, true as is_synthetic, doc
     from ({{ current_batch('game_rounds') }}) as batch

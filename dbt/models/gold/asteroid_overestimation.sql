@@ -1,4 +1,5 @@
 -- In the game's tie-free comparisons, an incorrect asteroid choice means the historical disaster was worse.
+-- correct_deaths is never null, so count(correct_deaths) is the number of death answers (one per round).
 {{ config(materialized='view') }}
 select
     count(correct_deaths) as death_answers,

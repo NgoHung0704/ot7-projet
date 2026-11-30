@@ -1,4 +1,6 @@
 -- Accuracy uses the recorded answers as played, excluding damage questions that were not asked.
+-- correct_deaths is never null, so count(correct_deaths) equals the number of rounds; correct_damage is null
+-- when damage was not asked, so count(correct_damage) counts only the damage questions actually asked.
 {{ config(materialized='view') }}
 select
     count(*) as rounds,

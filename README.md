@@ -217,7 +217,7 @@ The three dbt tasks (`transform_silver`, `transform_gold`, `load_played_rounds`)
 - **`generate_rounds`** (after each gold refresh, parameter `seed`, default 2026) draws each round like the game: same events (the `game` views), same fairness and balance rules. It writes them into MongoDB, collection `raw.game_rounds`, with the fields the game would write. The same seed always gives the same rounds, and a new run replaces the previous sample. When the events and the seed are those of the current sample, the run ends as skipped: the new rounds refresh the gold layer, which runs `generate_rounds` again. For another sample, trigger it by hand with another `seed`.
 - **Players.** Each has a country (one of the cities' countries) and a signup date. A player is a `beginner`, becomes `intermediate` after 30 rounds and `expert` after 120, counted at the start of each day.
 - **Answers.** For deaths and for damage separately, the player picks the asteroid with probability `logistic(1.5 · log10((asteroid + 1) / (disaster + 1)) + bias)`. The bias towards the asteroid is 2.0 for a beginner, 1.0 for an intermediate player and 0.3 for an expert: people overestimate rare, spectacular hazards (Lichtenstein et al., 1978; Slovic, 1987), less so with experience. On the real data, deaths accuracy rises from 68% for beginners to 84% for experts, and beginners pick the asteroid in 64% of the rounds where the disaster was worse.
-- **Fields.** Each answer is a boolean: `chose_asteroid_deaths` and `correct_deaths` are always set; `chose_asteroid_damage` and `correct_damage` are null when damage was not asked.
+- **Fields.** Each answer is a boolean: `chose_asteroid_deaths` and `correct_deaths` are always set, never null (the deaths question is asked in every round); `chose_asteroid_damage` and `correct_damage` are null when damage was not asked.
 
 ## Bronze
 
@@ -238,7 +238,7 @@ The gold layer is the star schema of the report, built by dbt ([`dbt/models/gold
 | Table | One row per | History |
 |---|---|---|
 | `fact_event_toll` | event at one place: an EM-DAT record in its country, or an asteroid version striking a city. Deaths and damage | incremental: the tolls of the current events are upserted, those of older asteroid versions stay; a scenario the simulation dropped is deleted |
-| `fact_round` | round played: the player's answers and whether they were right (boolean; damage answers are null when not asked), and `is_synthetic` | rebuilt from the rounds played in the game and the current synthetic sample |
+| `fact_round` | round played: the player's answers and whether they were right (boolean; `correct_deaths` is never null, `correct_damage` is null when damage was not asked), and `is_synthetic` | rebuilt from the rounds played in the game and the current synthetic sample |
 | `dim_event` | historical disaster, or asteroid version | Type 2 on an asteroid's diameter, mass, entry speed and intensity, from the dbt snapshot `asteroid_versions`; a removed asteroid's version is closed. Type 1 on the rest |
 | `dim_location` | impact city, or whole country of a historical disaster | Type 1 |
 | `dim_date` | date a fact refers to, with `decade` | static |
@@ -289,7 +289,7 @@ Average consequences per event, summarized by origin (`avg_deaths` and `avg_dama
 
 For example, 101955 Bennu averages 5.3 million deaths and US$519 billion of damage over its 158 impact cities. Most of the gap with history comes from a few large asteroids. The synthetic answers come from a model (see [Game rounds](#game-rounds)): read the player results as a demonstration of the pipeline, not as measured behaviour.
 
-Answer flags follow the boolean contract of `fact_round`: accuracy casts TRUE/FALSE to 1/0 before averaging, error filters use IS FALSE, and perfect accounts use BOOL_AND. NULL damage stays unasked. Deploy with the complete `transform_gold` build so `fact_round` is rebuilt with boolean columns before the analytics views.
+Answer flags follow the boolean contract of `fact_round`: `correct_deaths` is always TRUE or FALSE (never null), while `correct_damage` is null when damage was not asked. Accuracy casts TRUE/FALSE to 1/0 before averaging, error filters use IS FALSE, and perfect accounts use BOOL_AND. NULL damage stays unasked. Deploy with the complete `transform_gold` build so `fact_round` is rebuilt with boolean columns before the analytics views.
 
 Rates are fractions from 0 to 1. An empty denominator returns NULL, not zero. Historical missing damage remains NULL; average consequences ignore missing figures and remain NULL if none is known. The damage-error denominator is all wrong damage answers, as confirmed for the revised brief. `unverifiable_wrong_answers` counts wrong answers with missing toll gaps; the share remains NULL when this count is nonzero, rather than treating unknown gaps as small errors.
 

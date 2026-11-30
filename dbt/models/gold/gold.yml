@@ -140,10 +140,14 @@ models:
                 field: event_key
       - name: chose_asteroid_deaths
         data_type: boolean
-        description: True if the player said the asteroid causes more deaths.
+        description: True if the player said the asteroid causes more deaths. Always set, never null.
+        data_tests: [not_null]
       - name: correct_deaths
         data_type: boolean
-        description: True if the player's answer about deaths was correct.
+        description: >
+          True if the player's answer about deaths was correct. Always set, never null: the deaths question is
+          asked in every round, unlike damage.
+        data_tests: [not_null]
       - name: chose_asteroid_damage
         data_type: boolean
         description: True if the player said the asteroid causes more material damage; null when damage was not asked.
