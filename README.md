@@ -147,7 +147,7 @@ flowchart LR
 - `ingest_catalog` records each complete batch. Readers take the latest complete batch of a collection.
 - A source that did not change is skipped: same EM-DAT file, same GEM commit, same GeoNames files.
 
-**`transform_silver`** runs each time a bronze table receives a new batch. It runs `dbt build --select silver`: the dbt models of [`dbt/models/silver/`](dbt/models/silver), then their tests. Each model is a SQL `SELECT` over the current batch of its bronze tables, rebuilt as a table in schema `silver`:
+**`transform_silver`** runs each time a bronze table receives a new batch. It runs `dbt build --select silver` (with `--indirect-selection cautious`, so a test spanning two layers, like the gold test on `stg_round`, waits for the gold build): the dbt models of [`dbt/models/silver/`](dbt/models/silver), then their tests. Each model is a SQL `SELECT` over the current batch of its bronze tables, rebuilt as a table in schema `silver`:
 
 | Table | One row per |
 |---|---|

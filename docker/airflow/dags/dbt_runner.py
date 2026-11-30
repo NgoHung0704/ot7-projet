@@ -29,8 +29,10 @@ def run_dbt(*args: str) -> None:
         "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",
     }
     # dbt's run artifacts and logs stay in the container, not in the mounted repository.
-    command = [DBT, "--no-use-colors", *args, "--project-dir", PROJECT, "--target-path", "/tmp/dbt/target",
-               "--log-path", "/tmp/dbt/logs"]
+    # Tests follow the cautious indirect selection: with the eager default, a test spanning two layers (e.g. the
+    # gold test on stg_round) would run in the silver build and fail on the gold tables that do not exist yet.
+    command = [DBT, "--no-use-colors", *args, "--indirect-selection", "cautious", "--project-dir", PROJECT,
+               "--target-path", "/tmp/dbt/target", "--log-path", "/tmp/dbt/logs"]
     result = subprocess.run(command, env=env, capture_output=True, text=True)
     for line in result.stdout.splitlines():
         log.info(line)
