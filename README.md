@@ -151,6 +151,31 @@ The notebook contains the source-of-truth queries. The notebook as plain SQL que
 | Average event damage in France | `gold.event_consequences` |
 | Players who answered every round correctly | `gold.perfect_players` |
 
+### Results of the analytical queries
+
+#### Query 1: Overall accuracy: share of all rounds where the question was answered correctly.
+
+0.72
+
+#### Proportion of incorrect damage estimates when the damage difference between an asteroid impact and a natural disaster exceeds $100 million
+
+0.95
+
+#### Query 3: average response time by player level
+
+| level        | mean_response_time |
+|:-------------|-------------------:|
+| beginner     |               7.92 |
+| expert       |               7.93 |
+| intermediate |               7.95 |
+
+#### Query 4: Average damage in USD of the events (asteroids or disaster) in France.
+
+14567949568
+
+#### Query 5: Numbers of players who answered every round correctly.
+
+40
 
 # Tests
 
