@@ -54,7 +54,19 @@ The pipeline then runs by itself. Open Airflow on [localhost:8080](http://localh
 
 In pgAdmin, add a server with host `database`, port `5432`, and the database, user and password of `docker/postgres/.env`.
 
-### 6. Stop
+### 6. Run the business queries
+
+Setup the virtual env:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Then you can run the queries in the `business_questions.ipynb` notebook. 
+
+### 7. Stop
 
 `docker compose down` keeps the data; `docker compose down -v` deletes it all.
 
