@@ -75,6 +75,8 @@ x-airflow-common:
     AIRFLOW_CONN_POSTGRES_WAREHOUSE: ${AIRFLOW_CONN_POSTGRES_WAREHOUSE}
     # Password transform_gold gives to the read-only role of the game app, set in the root .env
     GAME_READER_PASSWORD: ${GAME_READER_PASSWORD}
+    # Password transform_gold gives to the MongoDB user with which the game app records the rounds played
+    GAME_WRITER_PASSWORD: ${GAME_WRITER_PASSWORD:-change-me}
     # WARNING: Use _PIP_ADDITIONAL_REQUIREMENTS option ONLY for a quick checks
     # for other purpose (development, test and especially production usage) build/extend Airflow image.
     _PIP_ADDITIONAL_REQUIREMENTS: ${_PIP_ADDITIONAL_REQUIREMENTS:-}
@@ -299,6 +301,9 @@ services:
         echo "Running airflow config list to create default config file if missing."
         echo
         /entrypoint airflow config list >/dev/null
+        echo
+        echo "Pool of the dbt tasks: one dbt run at a time."
+        /entrypoint airflow pools set dbt 1 "One dbt run at a time: runs share tables and the target folder"
         echo
         echo "Files in shared volumes:"
         echo

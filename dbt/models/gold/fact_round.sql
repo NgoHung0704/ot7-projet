@@ -1,12 +1,13 @@
 -- Grain: one round played: one player compares one asteroid striking one city with one historical disaster.
 -- The tolls themselves are read from fact_event_toll; whether each answer was right is kept as played, so a
 -- later correction in EM-DAT or Sentry does not change the rounds already played.
--- Rebuilt from the current sample of rounds, which replaces the previous one.
+-- Rebuilt from the rounds of stg_round: the current synthetic sample, and every round played in the game.
 {{ config(indexes=[{'columns': ['round_id'], 'unique': True}, {'columns': ['player_key']},
                    {'columns': ['asteroid_event_key']}, {'columns': ['disaster_event_key']}]) }}
 
 select
     round.round_id,
+    round.is_synthetic,
     player.player_key,
     to_char(round.played_at, 'YYYYMMDD')::integer as date_key,
     asteroid.event_key as asteroid_event_key,

@@ -8,6 +8,8 @@ MAX_RATIO = 1000
 HARMLESS_SHARE = 0.25
 ASTEROID = "Asteroid"
 DISASTER = "Disaster"
+# Rounds a player must have played on earlier days to reach each level (as in generate_rounds).
+ROUNDS_TO_REACH = {"beginner": 0, "intermediate": 30, "expert": 120}
 
 
 @dataclass(frozen=True)
@@ -18,6 +20,10 @@ class Duel:
     @property
     def asks_damage(self) -> bool:
         return self.disaster["damage_usd"] is not None
+
+    def is_right(self, toll: str, pick: str) -> bool:
+        """Whether `pick` named the side with the higher `toll` ("deaths" or "damage_usd")."""
+        return pick == worse(self.asteroid[toll], self.disaster[toll])
 
 
 def _is_guessable(asteroid_value: int, disaster_value: int) -> bool:
@@ -66,10 +72,15 @@ def worse(asteroid_value: int, disaster_value: int) -> str:
 
 def score(duel: Duel, deaths_pick: str, damage_pick: str | None) -> tuple[int, int]:
     """Points earned and questions asked in the round."""
-    points = int(deaths_pick == worse(duel.asteroid["deaths"], duel.disaster["deaths"]))
+    points = int(duel.is_right("deaths", deaths_pick))
     if not duel.asks_damage:
         return points, 1
-    return points + int(damage_pick == worse(duel.asteroid["damage_usd"], duel.disaster["damage_usd"])), 2
+    return points + int(duel.is_right("damage_usd", damage_pick)), 2
+
+
+def player_level(earlier_rounds: int) -> str:
+    return max((level for level, needed in ROUNDS_TO_REACH.items() if needed <= earlier_rounds),
+               key=ROUNDS_TO_REACH.get)
 
 
 def estimate(value: int) -> int:

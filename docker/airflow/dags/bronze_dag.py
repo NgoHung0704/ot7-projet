@@ -1,7 +1,7 @@
 """Export each new raw MongoDB batch into the PostgreSQL bronze layer, the input of the dbt models.
 
 Runs after ingest_raw or generate_rounds publishes data. A source whose batches are all in bronze already ends
-as skipped.
+as skipped. The rounds played in the game are exported by load_played_rounds instead.
 """
 
 from contextlib import contextmanager
@@ -12,7 +12,7 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.sdk import Asset, dag, task
 from airflow.sdk.exceptions import AirflowSkipException
 
-from bronze.export import create_tables, export_collection
+from bronze.export import PLAYED_ROUNDS, create_tables, export_collection
 from ingestion.store import RawStore
 
 # Raw asset published by ingestion -> the MongoDB collections it writes.
@@ -50,7 +50,8 @@ def export_bronze():
         """Before any export: a bronze asset must never wake dbt while another table is still missing."""
         conn = PostgresHook(postgres_conn_id="postgres_warehouse").get_conn()
         try:
-            create_tables(conn, [collection for collections in SOURCES.values() for collection in collections])
+            create_tables(conn, [*(collection for collections in SOURCES.values() for collection in collections),
+                                 PLAYED_ROUNDS])
         finally:
             conn.close()
 

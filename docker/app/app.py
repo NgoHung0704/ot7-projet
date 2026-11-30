@@ -1,15 +1,19 @@
 """Impact Duel: the player guesses whether a simulated asteroid impact or a real disaster was worse.
 
-The score lives only in the browser session: rounds are not written back to the warehouse.
+Each round played is recorded in MongoDB (round_log), from where load_played_rounds brings it into fact_round.
+The score of the current game lives in the browser session.
 """
 
 import random
+import time
 
 import pandas as pd
 import psycopg
 import streamlit as st
+from pymongo.errors import PyMongoError
 
 import game_data
+import round_log
 from duel import ASTEROID, DISASTER, ROUNDS_PER_GAME, dollars, estimate, find_duel, people, plan_round, score, worse
 
 DRAW_ATTEMPTS = 5
@@ -24,6 +28,39 @@ def new_game() -> None:
                             played_asteroids=set(), played_disasters=set())
 
 
+@st.cache_resource
+def played_rounds():
+    return round_log.connect()
+
+
+def choose_player(conn) -> None:
+    """The player's name and country, recorded with each round."""
+    with st.form("choose_player"):
+        name = st.text_input("Your player name", max_chars=40)
+        country = st.selectbox("Your country", game_data.countries(conn), index=None)
+        if st.form_submit_button("Play", type="primary") and name.strip() and country:
+            player = {"name": name.strip(), "player_id": round_log.player_id(name), "country": country}
+            try:
+                player["signup_date"] = round_log.signup_date(played_rounds(), player["player_id"])
+                st.session_state.save_error = None
+            except PyMongoError as error:
+                player["signup_date"] = None
+                st.session_state.save_error = str(error)
+            st.session_state.player = player
+            st.rerun()
+
+
+def save_round(duel, deaths_pick: str, damage_pick: str | None) -> None:
+    player = st.session_state.player
+    if player["signup_date"] is None:
+        return
+    try:
+        round_log.record(played_rounds(), player, duel, deaths_pick, damage_pick,
+                         time.monotonic() - st.session_state.shown_at)
+    except PyMongoError as error:
+        st.session_state.save_error = str(error)
+
+
 def draw_duel(conn):
     for _ in range(DRAW_ATTEMPTS):
         deaths_winner, deadly = plan_round(random)
@@ -32,6 +69,7 @@ def draw_duel(conn):
         if duel:
             st.session_state.played_asteroids.add(duel.asteroid["des"])
             st.session_state.played_disasters.add(duel.disaster["dis_no"])
+            st.session_state.shown_at = time.monotonic()
             return duel
     return None
 
@@ -105,6 +143,7 @@ def show_round(conn, duel) -> None:
     is_answered = deaths_pick is not None and (damage_pick is not None or not duel.asks_damage)
     if st.button("Reveal", type="primary", disabled=not is_answered):
         points, questions = score(duel, deaths_pick, damage_pick)
+        save_round(duel, deaths_pick, damage_pick)
         st.session_state.update(points=st.session_state.points + points,
                                 questions=st.session_state.questions + questions,
                                 picks=(deaths_pick, damage_pick))
@@ -125,12 +164,25 @@ st.caption("Asteroid vs. historical disaster: which is worse? Asteroid tolls are
 if "round_number" not in st.session_state:
     new_game()
 
+if "player" in st.session_state:
+    player = st.session_state.player
+    st.sidebar.write(f"Playing as **{player['name']}** ({player['country']})")
+    if st.sidebar.button("Change player"):
+        del st.session_state.player
+        new_game()
+        st.rerun()
+    if st.session_state.get("save_error"):
+        st.warning(f"Your rounds are not recorded: {st.session_state.save_error}")
+
 if st.session_state.round_number > ROUNDS_PER_GAME:
     show_final_score()
     st.stop()
 
 try:
     with game_data.connect() as connection:
+        if "player" not in st.session_state:
+            choose_player(connection)
+            st.stop()
         if st.session_state.duel is None:
             st.session_state.duel = draw_duel(connection)
         if st.session_state.duel is None:

@@ -8,6 +8,9 @@ services:
       GAME_DB_PORT: 5432
       GAME_DB_NAME: ${GAME_DB_NAME}
       GAME_READER_PASSWORD: ${GAME_READER_PASSWORD}
+      # The rounds played are recorded in MongoDB, as user game_writer
+      GAME_MONGO_HOST: mongo
+      GAME_WRITER_PASSWORD: ${GAME_WRITER_PASSWORD:-change-me}
     depends_on:
       database:
         condition: service_healthy

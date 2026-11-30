@@ -3,6 +3,9 @@ adapter, and the silver and gold layers are dbt models.
 
 One table per collection, holding each document as JSONB. A batch is appended once, keyed by its load_id, so
 older batches stay as history and exporting the same batch again adds nothing.
+
+The rounds played in the game (collection played_rounds) have no batches: the game inserts them one by one, and
+each export appends those not in bronze yet.
 """
 
 import json
@@ -10,6 +13,9 @@ import logging
 from datetime import date, datetime
 
 from ingestion.store import RawStore
+from ingestion.utils import new_load_id
+
+PLAYED_ROUNDS = "played_rounds"
 
 log = logging.getLogger(__name__)
 
@@ -67,3 +73,23 @@ def export_collection(store: RawStore, conn, collection: str) -> int:
     conn.commit()
     log.info("%s: exported batch %s, %d rows", collection, entry["load_id"], exported)
     return exported
+
+
+def export_played_rounds(store: RawStore, conn, now: datetime) -> int:
+    """Rows added to bronze.played_rounds: the rounds played since the previous export, as one new load."""
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT doc ->> 'round_id' FROM bronze.{PLAYED_ROUNDS}")
+        exported = {row[0] for row in cur.fetchall()}
+        new = [doc for doc in store.db[PLAYED_ROUNDS].find({}, {"_id": 0}) if doc["round_id"] not in exported]
+        if not new:
+            conn.commit()
+            log.info("%s: no new round", PLAYED_ROUNDS)
+            return 0
+        batch_id = f"{now:%Y-%m}"
+        load_id = new_load_id(PLAYED_ROUNDS, batch_id, now)
+        with cur.copy(f"COPY bronze.{PLAYED_ROUNDS} (load_id, batch_id, loaded_at, doc) FROM STDIN") as copy:
+            for doc in new:
+                copy.write_row((load_id, batch_id, now, json.dumps(doc, default=_to_json)))
+    conn.commit()
+    log.info("%s: exported %d new rounds (load %s)", PLAYED_ROUNDS, len(new), load_id)
+    return len(new)

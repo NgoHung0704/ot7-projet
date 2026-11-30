@@ -12,6 +12,8 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 
 DBT = "/home/airflow/dbt-venv/bin/dbt"
 PROJECT = "/opt/airflow/dbt"
+# One dbt run at a time: runs share the tables they rebuild and the target folder. Created by airflow-init.
+DBT_POOL = "dbt"
 
 log = logging.getLogger(__name__)
 
