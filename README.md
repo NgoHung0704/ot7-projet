@@ -268,6 +268,27 @@ SELECT * FROM gold.event_consequences ORDER BY event_id;
 SELECT count(*) AS perfect_player_count FROM gold.perfect_players;
 ```
 
+### Results
+
+On the real data, 30 November 2026: EM-DAT export of 23 November 2026, Sentry list of the day, and the 200,000 rounds of the synthetic sample (seed 2026). No round had been played in the game yet.
+
+| Business question (view) | Result |
+|---|---|
+| Overall player accuracy (`player_accuracy`) | **77.9%** of the 276,739 answers: deaths 76.9% (200,000 answers), damage 80.4% (76,739 answers) |
+| Share of wrong damage answers where the two damages differ by more than US$10 million (`damage_estimation_errors`) | **99.5%**: 14,944 of the 15,023 wrong damage answers, none unverifiable |
+| Death overestimation rate (`asteroid_overestimation`) | **22.1%**: 44,180 of the 200,000 death answers picked the asteroid when the disaster was deadlier |
+| Average consequences per event (`event_consequences`) | one row per current event, 30,306 events; summary below |
+| Players always right on deaths and damage (`perfect_players`) | **27** players of 2,000 |
+
+Average consequences per event, summarized by origin (`avg_deaths` and `avg_damage_usd` of each event, then averaged over the events that have a figure):
+
+| Origin | Events | With deaths | Mean deaths per event | With damage | Mean damage per event |
+|---|---|---|---|---|---|
+| Historical (EM-DAT) | 28,047 | 22,415 | 1,485 | 6,112 | US$1.35 billion |
+| Simulated (Sentry asteroid, averaged over its impact cities) | 2,259 | 2,259 | 78,514 | 2,259 | US$7.87 billion |
+
+For example, 101955 Bennu averages 5.3 million deaths and US$519 billion of damage over its 158 impact cities. Most of the gap with history comes from a few large asteroids. The synthetic answers come from a model (see [Game rounds](#game-rounds)): read the player results as a demonstration of the pipeline, not as measured behaviour.
+
 Answer flags follow the boolean contract of `fact_round`: accuracy casts TRUE/FALSE to 1/0 before averaging, error filters use IS FALSE, and perfect accounts use BOOL_AND. NULL damage stays unasked. Deploy with the complete `transform_gold` build so `fact_round` is rebuilt with boolean columns before the analytics views.
 
 Rates are fractions from 0 to 1. An empty denominator returns NULL, not zero. Historical missing damage remains NULL; average consequences ignore missing figures and remain NULL if none is known. The damage-error denominator is all wrong damage answers, as confirmed for the revised brief. `unverifiable_wrong_answers` counts wrong answers with missing toll gaps; the share remains NULL when this count is nonzero, rather than treating unknown gaps as small errors.
