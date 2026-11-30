@@ -32,6 +32,11 @@ def shuffled_disasters(conn: psycopg.Connection) -> list[dict]:
     return _rows(conn, "SELECT * FROM game.historical_disaster ORDER BY random() LIMIT %s", (CANDIDATES,))
 
 
+def countries(conn: psycopg.Connection) -> list[str]:
+    return [row["country"] for row in _rows(conn, "SELECT DISTINCT country FROM game.historical_disaster "
+                                                  "WHERE country IS NOT NULL ORDER BY country")]
+
+
 def similar_events(conn: psycopg.Connection, intensity_column: str, intensity_class: str,
                    excluded_dis_no: str) -> list[dict]:
     """Deadliest historical disasters in the asteroid's intensity class, for the reveal."""

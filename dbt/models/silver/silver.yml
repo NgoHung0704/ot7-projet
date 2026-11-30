@@ -21,7 +21,9 @@ sources:
       - name: gem_exposure_adm1
         description: GEM building exposure summaries per region.
       - name: game_rounds
-        description: Game rounds, synthetic until the game records its own.
+        description: Synthetic game rounds, drawn by generate_rounds; each sample replaces the previous one.
+      - name: played_rounds
+        description: Rounds played in the game, appended by load_played_rounds.
 
 models:
   - name: stg_asteroid
@@ -81,10 +83,13 @@ models:
                 values: [region, country]
 
   - name: stg_round
-    description: One game round, with the player's two answers and whether they were right.
+    description: One game round, synthetic or played, with the player's two answers and whether they were right.
     columns:
       - name: round_id
         data_tests: [unique, not_null]
+      - name: is_synthetic
+        description: True for a round of generate_rounds' sample, false for a round played in the game.
+        data_tests: [not_null]
       - name: player_id
         data_tests: [not_null]
       - name: player_level

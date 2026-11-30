@@ -1,5 +1,5 @@
-"""Synthetic game rounds, until the game records its own: the report's player questions (Q1, Q2, Q7, Q8)
-need rounds, and the game stores none. The documents are those the game would write.
+"""Synthetic game rounds: the report's player questions need far more rounds than a class can play, so a
+sample is drawn alongside the rounds really played (raw.played_rounds). The documents have the same fields.
 
 Each round is drawn like a game round (docker/app/duel.py): same pool of events, same fairness and balance
 rules. The player picks the asteroid with probability logistic(SENSITIVITY · gap + BIAS[level]), where gap is
@@ -18,7 +18,7 @@ from typing import NamedTuple
 START = date(2026, 5, 1)
 END = date(2026, 11, 1)
 LEVELS = ("beginner", "intermediate", "expert")
-# Rounds a player must have played on earlier days to reach each level.
+# Rounds a player must have played on earlier days to reach each level, as in the game (docker/app/duel.py).
 ROUNDS_TO_REACH = {"beginner": 0, "intermediate": 30, "expert": 120}
 SENSITIVITY = 1.5
 BIAS = {"beginner": 2.0, "intermediate": 1.0, "expert": 0.3}

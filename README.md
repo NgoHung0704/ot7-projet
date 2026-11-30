@@ -55,12 +55,13 @@ Open Airflow on [localhost:8080](http://localhost:8080) to watch it. The user an
 3. `simulation` computes the asteroid × city tolls and the historical intensity classes.
 4. `transform_gold` refreshes the star schema and the game views with dbt, and tests them.
 5. `generate_rounds` writes the synthetic game rounds, which go through bronze, silver and gold again to fill `fact_round` and `dim_player`. It skips itself once the rounds match the events. See [Game rounds](#game-rounds).
+6. Every hour, `load_played_rounds` brings the rounds played in the game into `fact_round` and `dim_player`. Trigger it by hand to see a game you just played.
 
 After changing the simulation code, trigger `simulation` by hand with the ▶ button.
 
 ### 6. Play
 
-Open the game on [localhost:8501](http://localhost:8501) once `transform_gold` has run. After a change to `docker/app/`, rebuild it with `docker compose up -d --build app`.
+Open the game on [localhost:8501](http://localhost:8501) once `transform_gold` has run. Choose a player name and a country: each round you play is recorded. After a change to `docker/app/`, rebuild it with `docker compose up -d --build app`.
 
 ### 7. Look at the data
 
@@ -114,21 +115,28 @@ flowchart LR
   GV --> APP[Impact Duel game, Streamlit]
   GV --> GR[[generate_rounds]]
   GR --> M
+  APP -- rounds played --> M
+  M --> LP[[load_played_rounds, hourly]]
+  LP --> BR
 ```
 
 ## Screenshots
 
-**Airflow DAGs.** Every DAG is active and its last run succeeded (29 November 2026, real data).
+Taken on 30 November 2026 on the real data. Click an image to open it at full resolution.
+
+**Airflow DAGs.** Every DAG is active and its last run succeeded. The asset-triggered DAGs show the asset they wait for; `ingest_raw` (monthly) and `load_played_rounds` (hourly) run on a schedule.
 
 ![Airflow DAG list](docs/images/airflow_dags.png)
 
-**How the DAGs wake each other**, through Airflow Assets (Airflow's dependency graph, in two parts): `ingest_raw` publishes the raw assets, `export_bronze` the bronze ones, then `transform_silver`, `simulation`, `transform_gold` and `generate_rounds` follow.
+**How the DAGs wake each other**, through Airflow Assets (Airflow's dependency graph): `ingest_raw` publishes the raw assets, `export_bronze` the bronze ones, then `transform_silver`, `simulation`, `transform_gold` and `generate_rounds` follow. `generate_rounds` publishes `raw_game_rounds`, which loops back to `export_bronze`.
 
-![Airflow dependencies, from ingest_raw to simulation](docs/images/airflow_dependencies_1.png)
+![Airflow dependencies, from ingest_raw to generate_rounds](docs/images/airflow_dependencies.png)
 
-![Airflow dependencies, from simulation to generate_rounds](docs/images/airflow_dependencies_2.png)
+**Tasks of one DAG**, `export_bronze`: the bronze tables are created first, then one export task per source.
 
-**dbt lineage graph** (`dbt docs generate`): the bronze and simulation sources (green) feed the silver models, the snapshot, the star schema and the game views; the two singular tests on the rounds come last.
+![Tasks of export_bronze](docs/images/airflow_export_bronze.png)
+
+**dbt lineage graph** (`dbt docs generate`): the bronze and simulation sources (green) feed the silver models, the snapshot `asteroid_versions`, the star schema, the game views and the analytics; the two singular tests on the rounds come last. `stg_round` merges the synthetic rounds (`bronze.game_rounds`) and the rounds played in the game (`bronze.played_rounds`).
 
 ![dbt lineage graph](docs/images/dbt_lineage.png)
 
@@ -193,11 +201,18 @@ The `app` service runs **Impact Duel** (Streamlit, `docker/app/`). It logs in as
 - The draw skips ties and pairs where one side is over 1,000 times worse than the other, and never replays an asteroid or a disaster within a game.
 - The asteroid causes more deaths in half the rounds. 94% of Sentry scenarios kill no one, so without this rule "Disaster" would almost always be right. A harmless asteroid still appears in a quarter of the rounds.
 - Asteroid figures are rounded to two significant figures: they are estimates, not predictions.
-- The score lives in the browser session only. Rounds are not stored.
+- The player chooses a name and a country. Each round is recorded in MongoDB, collection `raw.played_rounds`: the player, the two events, the answers and whether they were right, and the response time. The same name on another day continues the same player. See [Game rounds](#game-rounds).
+- The score of the current game lives in the browser session.
 
 ## Game rounds
 
-The game stores no round, so the report's player questions (Q1, Q2, Q7, Q8) run on a synthetic sample, as the report's Datasets section says: 200,000 rounds played by 2,000 players from May to October 2026.
+`fact_round` and `dim_player` hold two kinds of rounds, with the same fields. Filter on `fact_round.is_synthetic` to keep one kind.
+
+- **Rounds played in the game.** The game inserts each round into MongoDB (`raw.played_rounds`), as the user `game_writer`, which may only read and insert in that collection (`transform_gold` creates it, with `GAME_WRITER_PASSWORD` from the root `.env`). Every hour, **`load_played_rounds`** appends the new rounds to `bronze.played_rounds`, then runs `dbt build --select stg_round+`: only the rounds, the players and the analytics on them are rebuilt, not the simulation. With no new round, the run ends as skipped. A player's level is computed by the game, from the rounds they played on earlier days, with the same thresholds as below.
+- **A synthetic sample.** The business questions need far more rounds than a class can play, so the pipeline also draws 200,000 rounds played by 2,000 players from May to October 2026.
+
+The three dbt tasks (`transform_silver`, `transform_gold`, `load_played_rounds`) share the Airflow pool `dbt`, with one slot: they never rebuild the same tables at the same time. `airflow-init` creates it.
+
 
 - **`generate_rounds`** (after each gold refresh, parameter `seed`, default 2026) draws each round like the game: same events (the `game` views), same fairness and balance rules. It writes them into MongoDB, collection `raw.game_rounds`, with the fields the game would write. The same seed always gives the same rounds, and a new run replaces the previous sample. When the events and the seed are those of the current sample, the run ends as skipped: the new rounds refresh the gold layer, which runs `generate_rounds` again. For another sample, trigger it by hand with another `seed`.
 - **Players.** Each has a country (one of the cities' countries) and a signup date. A player is a `beginner`, becomes `intermediate` after 30 rounds and `expert` after 120, counted at the start of each day.
@@ -210,6 +225,7 @@ The bronze layer is the input of the dbt models: dbt has no MongoDB adapter, so 
 
 - One table per MongoDB collection (`bronze.sentry_objects`, `bronze.emdat_events`, `bronze.game_rounds`…), with the columns `load_id`, `batch_id`, `loaded_at` and `doc`, the whole document as JSONB.
 - A first task creates every bronze table, even before its first batch: the dbt models read all of them.
+- The rounds played in the game have no batches: `load_played_rounds` appends to `bronze.played_rounds` those not there yet, keyed by `round_id`.
 - One task per source. It runs after the source's raw asset (`raw_sentry`, `raw_emdat`, `raw_geonames`, `raw_gem`, `raw_game_rounds`), exports the batch the MongoDB catalog marks as current, and publishes `bronze_<source>`.
 - A batch is appended once, keyed by its `load_id`: older batches stay as history, and running the export again adds nothing (the task ends as skipped).
 - Quality check: the rows exported must match the catalog's document count, or the batch is rolled back and the task fails.
@@ -222,7 +238,7 @@ The gold layer is the star schema of the report, built by dbt ([`dbt/models/gold
 | Table | One row per | History |
 |---|---|---|
 | `fact_event_toll` | event at one place: an EM-DAT record in its country, or an asteroid version striking a city. Deaths and damage | incremental: the tolls of the current events are upserted, those of older asteroid versions stay; a scenario the simulation dropped is deleted |
-| `fact_round` | round played: the player's answers and whether they were right (boolean; damage answers are null when not asked) | rebuilt from the current sample of rounds |
+| `fact_round` | round played: the player's answers and whether they were right (boolean; damage answers are null when not asked), and `is_synthetic` | rebuilt from the rounds played in the game and the current synthetic sample |
 | `dim_event` | historical disaster, or asteroid version | Type 2 on an asteroid's diameter, mass, entry speed and intensity, from the dbt snapshot `asteroid_versions`; a removed asteroid's version is closed. Type 1 on the rest |
 | `dim_location` | impact city, or whole country of a historical disaster | Type 1 |
 | `dim_date` | date a fact refers to, with `decade` | static |
@@ -252,13 +268,34 @@ SELECT * FROM gold.event_consequences ORDER BY event_id;
 SELECT count(*) AS perfect_player_count FROM gold.perfect_players;
 ```
 
+### Results
+
+On the real data, 30 November 2026: EM-DAT export of 23 November 2026, Sentry list of the day, and the 200,000 rounds of the synthetic sample (seed 2026). No round had been played in the game yet.
+
+| Business question (view) | Result |
+|---|---|
+| Overall player accuracy (`player_accuracy`) | **77.9%** of the 276,739 answers: deaths 76.9% (200,000 answers), damage 80.4% (76,739 answers) |
+| Share of wrong damage answers where the two damages differ by more than US$10 million (`damage_estimation_errors`) | **99.5%**: 14,944 of the 15,023 wrong damage answers, none unverifiable |
+| Death overestimation rate (`asteroid_overestimation`) | **22.1%**: 44,180 of the 200,000 death answers picked the asteroid when the disaster was deadlier |
+| Average consequences per event (`event_consequences`) | one row per current event, 30,306 events; summary below |
+| Players always right on deaths and damage (`perfect_players`) | **27** players of 2,000 |
+
+Average consequences per event, summarized by origin (`avg_deaths` and `avg_damage_usd` of each event, then averaged over the events that have a figure):
+
+| Origin | Events | With deaths | Mean deaths per event | With damage | Mean damage per event |
+|---|---|---|---|---|---|
+| Historical (EM-DAT) | 28,047 | 22,415 | 1,485 | 6,112 | US$1.35 billion |
+| Simulated (Sentry asteroid, averaged over its impact cities) | 2,259 | 2,259 | 78,514 | 2,259 | US$7.87 billion |
+
+For example, 101955 Bennu averages 5.3 million deaths and US$519 billion of damage over its 158 impact cities. Most of the gap with history comes from a few large asteroids. The synthetic answers come from a model (see [Game rounds](#game-rounds)): read the player results as a demonstration of the pipeline, not as measured behaviour.
+
 Answer flags follow the boolean contract of `fact_round`: accuracy casts TRUE/FALSE to 1/0 before averaging, error filters use IS FALSE, and perfect accounts use BOOL_AND. NULL damage stays unasked. Deploy with the complete `transform_gold` build so `fact_round` is rebuilt with boolean columns before the analytics views.
 
 Rates are fractions from 0 to 1. An empty denominator returns NULL, not zero. Historical missing damage remains NULL; average consequences ignore missing figures and remain NULL if none is known. The damage-error denominator is all wrong damage answers, as confirmed for the revised brief. `unverifiable_wrong_answers` counts wrong answers with missing toll gaps; the share remains NULL when this count is nonzero, rather than treating unknown gaps as small errors.
 
 Correctness uses the recorded answers as played. Damage-gap analysis joins the round's asteroid version **and city**, and its historical disaster, to warehouse tolls. The schema has no as-played numeric damage snapshot: corrections to source tolls may change the retrospective damage-gap metric. This is separate from the stored correctness flags.
 
-These views analyze all rows in `gold.fact_round`. In the current application those rows are the synthetic sample described above: the Streamlit game does not yet persist real sessions. Do not present these results as measured accuracy of real players until actual game results are stored there.
+These views analyze all rows in `gold.fact_round`: the rounds played in the game and the synthetic sample described above, which makes most of them. Filter on `fact_round.is_synthetic = false` for the real players only.
 
 ### Deploying the replacement
 

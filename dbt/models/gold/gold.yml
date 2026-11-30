@@ -114,6 +114,11 @@ models:
       - name: round_id
         description: Id of the round (degenerate dimension).
         data_tests: [unique, not_null]
+      - name: is_synthetic
+        data_type: boolean
+        description: >
+          True for a round of the synthetic sample (generate_rounds), false for a round played in the game.
+          Filter on it to measure the real players only.
       - name: player_key
         description: Player version when the round was played.
         data_tests:
