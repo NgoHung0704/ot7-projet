@@ -10,9 +10,9 @@ with gaps as (
 ), counts as (
     select
         count(correct_damage) as damage_answers,
-        count(*) filter (where correct_damage = 0) as wrong_damage_answers,
-        count(*) filter (where correct_damage = 0 and damage_gap_usd > 10000000) as large_error_answers,
-        count(*) filter (where correct_damage = 0 and damage_gap_usd is null) as unverifiable_wrong_answers
+        count(*) filter (where correct_damage is false) as wrong_damage_answers,
+        count(*) filter (where correct_damage is false and damage_gap_usd > 10000000) as large_error_answers,
+        count(*) filter (where correct_damage is false and damage_gap_usd is null) as unverifiable_wrong_answers
     from gaps
 )
 select *,
