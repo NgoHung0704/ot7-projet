@@ -163,8 +163,8 @@ Rates are fractions from 0 to 1. A damage question not asked is null and left ou
 
 ```bash
 python -m venv .venv
-.venv/Scripts/pip install -r requirements-dev.txt   # Linux / macOS: .venv/bin/pip
-.venv/Scripts/python -m pytest
+.venv/Scripts/pip install -r requirements.txt   # Linux / macOS: .venv/bin/pip
+.venv/Scripts/python -m pytest                  # Linux / macOS: .venv/bin/python -m pytest
 ```
 
-The tests that write to PostgreSQL run only when `WAREHOUSE_TEST_DSN` points to a disposable database (for example the one of `tests/docker-compose.yml`); the dbt ones also need `dbt` on the `PATH` or `DBT_TEST_EXECUTABLE`. **Never point them at the real warehouse:** they replace its `gold` schema. `tests/test_dag.py` runs only where Airflow is installed.
+The same environment includes the Jupyter kernel and libraries used by `business_questions.ipynb`. Select `.venv` as the notebook's Python kernel in VS Code. The tests that write to PostgreSQL run only when `WAREHOUSE_TEST_DSN` points to a database, for example the stack's warehouse: `postgresql://username:password@localhost:5433/warehouse`. `tests/test_dag.py` runs only where Airflow is installed, for example inside the Airflow image.
