@@ -141,35 +141,16 @@ Keys are surrogate keys computed from the natural keys, so rebuilding a dimensio
 
 # Business questions
 
-```sql
-SELECT * FROM gold.player_accuracy;
-SELECT * FROM gold.damage_estimation_errors;
-SELECT * FROM gold.asteroid_overestimation;
-SELECT * FROM gold.event_consequences ORDER BY event_id;
-SELECT count(*) AS perfect_player_count FROM gold.perfect_players;
-```
+The notebook contains the source-of-truth queries. The notebook as plain SQL queries, but there are also the corresponding dbt views:
 
-## Results
-
-On 30 November 2026: EM-DAT export of 23 November 2026, Sentry list of the day, and the 200,000 rounds of the synthetic sample. No round had been played in the game yet, so the player results demonstrate the pipeline rather than measure real behaviour.
-
-| Question | Result |
+| Notebook question | Gold view |
 |---|---|
-| Overall player accuracy | **77.9%** of 276,739 answers (deaths 76.9%, damage 80.4%) |
-| Wrong damage answers where the two damages differ by more than US$10 million | **99.5%** (14,944 of 15,023) |
-| Death overestimation rate (asteroid picked, disaster deadlier) | **22.1%** of the 200,000 death answers |
-| Players always right on deaths and damage | **27** of 2,000 |
+| Overall round accuracy | `gold.player_accuracy` |
+| Incorrect damage estimates with a difference over US$100 million | `gold.damage_estimation_errors` |
+| Average response time by player level | `gold.asteroid_overestimation` |
+| Average event damage in France | `gold.event_consequences` |
+| Players who answered every round correctly | `gold.perfect_players` |
 
-Average consequences per event (`event_consequences`, 30,306 events):
-
-| Origin | Events | Mean deaths | Mean damage |
-|---|---|---|---|
-| Historical (EM-DAT) | 28,047 | 1,485 | US$1.35 billion |
-| Simulated asteroid, averaged over its impact cities | 2,259 | 78,514 | US$7.87 billion |
-
-A few large asteroids make most of the gap: 101955 Bennu averages 5.3 million deaths and US$519 billion over its 158 impact cities.
-
-Rates are fractions from 0 to 1. A damage question not asked is null and left out of the rates.
 
 # Tests
 

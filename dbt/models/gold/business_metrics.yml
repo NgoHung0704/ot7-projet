@@ -2,21 +2,24 @@ version: 2
 
 models:
   - name: player_accuracy
-    description: Answer-level accuracy on deaths and damage, separately and combined; unanswered damage excluded.
+    description: >
+      Share of rounds where deaths and any asked damage question were both answered correctly.
+      An unasked damage question counts as correct; rounded to two decimal places.
   - name: asteroid_overestimation
-    description: Incorrect asteroid choices on deaths divided by all answered death questions, as played.
+    description: Average response time in seconds, grouped by the player's level for that round.
   - name: damage_estimation_errors
     description: >
-      Wrong damage answers with absolute toll difference strictly greater than 10 million USD.
-      Divided by all wrong damage answers, as confirmed in the revised brief discussion.
-      The share is NULL if a wrong answer has no verifiable toll gap.
+      Among incorrect damage answers with both tolls and damage values available, the share whose asteroid/disaster
+      damage difference is greater than 100 million USD; rounded to two decimal places.
   - name: event_consequences
-    description: Average observed or simulated deaths and damage per current event across available locations.
+    description: Average event damage in USD for tolls at locations in France, rounded to the nearest dollar.
     columns:
-      - name: event_key
-        data_tests: [not_null, unique]
+      - name: avg_damage_usd
+        description: Average damage in France; null if no damage values are available.
   - name: perfect_players
-    description: Accounts with all death answers and all asked damage answers correct, with at least one of each.
+    description: >
+      Player accounts with every death answer correct and every asked damage answer correct.
+      Unasked damage questions are treated as correct.
     columns:
       - name: player_id
         data_tests: [not_null, unique]
