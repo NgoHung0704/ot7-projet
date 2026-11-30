@@ -5,5 +5,5 @@ select player.player_id, count(*) as rounds,
 from {{ ref('fact_round') }} as round
 join {{ ref('dim_player') }} as player on player.player_key = round.player_key
 group by player.player_id
-having count(round.correct_deaths) = count(*) and min(round.correct_deaths) = 1
-    and count(round.correct_damage) > 0 and min(round.correct_damage) = 1
+having count(round.correct_deaths) = count(*) and bool_and(round.correct_deaths)
+    and count(round.correct_damage) > 0 and bool_and(round.correct_damage)

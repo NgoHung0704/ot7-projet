@@ -252,6 +252,8 @@ SELECT * FROM gold.event_consequences ORDER BY event_id;
 SELECT count(*) AS perfect_player_count FROM gold.perfect_players;
 ```
 
+Answer flags follow the boolean contract of `fact_round`: accuracy casts TRUE/FALSE to 1/0 before averaging, error filters use IS FALSE, and perfect accounts use BOOL_AND. NULL damage stays unasked. Deploy with the complete `transform_gold` build so `fact_round` is rebuilt with boolean columns before the analytics views.
+
 Rates are fractions from 0 to 1. An empty denominator returns NULL, not zero. Historical missing damage remains NULL; average consequences ignore missing figures and remain NULL if none is known. The damage-error denominator is all wrong damage answers, as confirmed for the revised brief. `unverifiable_wrong_answers` counts wrong answers with missing toll gaps; the share remains NULL when this count is nonzero, rather than treating unknown gaps as small errors.
 
 Correctness uses the recorded answers as played. Damage-gap analysis joins the round's asteroid version **and city**, and its historical disaster, to warehouse tolls. The schema has no as-played numeric damage snapshot: corrections to source tolls may change the retrospective damage-gap metric. This is separate from the stored correctness flags.

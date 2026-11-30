@@ -17,19 +17,19 @@ def metrics(conn, tmp_path):
             CREATE TABLE gold.dim_player(player_key bigint, player_id text);
             CREATE TABLE gold.fact_event_toll(event_key bigint, location_key bigint, deaths int, damage_usd bigint);
             CREATE TABLE gold.fact_round(round_id text, player_key bigint, asteroid_event_key bigint,
-                disaster_event_key bigint, location_key bigint, chose_asteroid_deaths int,
-                correct_deaths int, chose_asteroid_damage int, correct_damage int);
+                disaster_event_key bigint, location_key bigint, chose_asteroid_deaths boolean,
+                correct_deaths boolean, chose_asteroid_damage boolean, correct_damage boolean);
             INSERT INTO gold.dim_event VALUES (1,'a','Asteroid','Simulated',true),
                 (2,'h','Disaster','Historical',true),(3,'old','Old asteroid','Simulated',false);
             INSERT INTO gold.dim_player VALUES (1,'p1'),(2,'p1'),(3,'p2'),(4,'p3');
             INSERT INTO gold.fact_event_toll VALUES (1,10,100,30000000),(1,11,0,20000000),
                 (2,20,200,10000000),(3,10,999,999999999);
             INSERT INTO gold.fact_round VALUES
-                ('r1',1,1,2,10,1,0,0,0),
-                ('r2',2,1,2,11,0,1,1,0),
-                ('r3',3,1,2,10,0,1,1,1),
-                ('r4',3,1,2,10,0,1,NULL,NULL),
-                ('r5',4,1,2,10,0,1,NULL,NULL);
+                ('r1',1,1,2,10,true,false,false,false),
+                ('r2',2,1,2,11,false,true,true,false),
+                ('r3',3,1,2,10,false,true,true,true),
+                ('r4',3,1,2,10,false,true,NULL,NULL),
+                ('r5',4,1,2,10,false,true,NULL,NULL);
             CREATE VIEW gold.v_q3_top_asteroids AS SELECT 1 AS old_score;
             CREATE VIEW gold.v_q4_top_cities AS SELECT 1 AS old_score;''')
     conn.commit()
@@ -76,7 +76,7 @@ def test_empty_unknown_and_repeat_build(metrics, tmp_path):
     assert row(metrics, 'damage_estimation_errors')['large_error_share_of_wrong_answers'] is None
     assert row(metrics, 'asteroid_overestimation')['overestimation_death_rate'] is None
     with metrics.cursor() as cur:
-        cur.execute("INSERT INTO gold.fact_round VALUES ('unknown',1,99,98,10,1,0,1,0)")
+        cur.execute("INSERT INTO gold.fact_round VALUES ('unknown',1,99,98,10,true,false,true,false)")
     metrics.commit()
     errors = row(metrics, 'damage_estimation_errors')
     assert errors['unverifiable_wrong_answers'] == 1
@@ -86,7 +86,7 @@ def test_empty_unknown_and_repeat_build(metrics, tmp_path):
     with metrics.cursor() as cur:
         cur.execute('UPDATE gold.fact_event_toll SET damage_usd=0 WHERE event_key=1 AND location_key=10')
         cur.execute('UPDATE gold.fact_event_toll SET damage_usd=30000000 WHERE event_key=2')
-        cur.execute("INSERT INTO gold.fact_round VALUES ('negative_gap',3,1,2,10,0,1,1,0)")
+        cur.execute("INSERT INTO gold.fact_round VALUES ('negative_gap',3,1,2,10,false,true,true,false)")
     metrics.commit()
     assert row(metrics, 'damage_estimation_errors')['large_error_answers'] == 1
 
