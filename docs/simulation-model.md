@@ -72,9 +72,7 @@ One transaction replaces `simulation.event_toll` (natural key `des,geonameid`) a
 
 Lock staging tables in SHARE mode **before** taking the repeatable-read snapshot, because staging uses non-MVCC-safe `TRUNCATE`. Staging writers may wait during simulation. One active DAG run and an advisory transaction lock serialize builds. Empty successful inputs clear old outputs; errors roll back the entire output replacement. Success publishes `simulation_results`.
 
-**#10 remains separate.** Its loader must resolve event/location/date surrogate keys, map `peak_wind_kmh` to `dim_event.max_wind_kmh`, load historical classes, and load `fact_event_toll` after dimensions. Origin is in `dim_event` in the current SQL. This branch leaves surrogate-key and SCD decisions to #10.
-
-`sql/simulation_q5.sql` demonstrates matching directly on natural-keyed outputs, excluding `Not applicable`. A DB fixture verifies a matching earthquake. The real EM-DAT demo and final star-schema Q5 still require #10 and a loaded export.
+The gold dbt models resolve event, location and date surrogate keys and load `fact_event_toll` after the dimensions. Historical matches exclude `Not applicable` intensity classes and are available through the star schema and game views.
 
 ## Reference cases
 
